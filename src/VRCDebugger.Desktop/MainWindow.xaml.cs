@@ -8,6 +8,7 @@ using System.Windows.Data;
 using System.Windows.Media;
 using System.Windows.Threading;
 using VRCDebugger.Logic;
+using VRCDebugger.Net;
 using VRCDebugger.Storage;
 using Microsoft.Win32;
 
@@ -31,6 +32,9 @@ public partial class MainWindow : Window
     private string? _graphed;
     private NamePatterns _hidden = new("");
     private string _savedHidden = "";
+    private readonly OverlayAlerts _alerts = new();
+    private OverlayClient? _xsOverlay, _ovrToolkit;
+    private HudWindow? _hud;
     private (ParameterSample[] Samples, double Now)? _paused;
 
     public MainWindow(string configPath)
@@ -50,6 +54,7 @@ public partial class MainWindow : Window
             problem = e.Message;
         }
         _session = new DebugSession(config);
+        _session.Motion.FrameAdded += f => Notify(_alerts.ForFrame(_session.Config, f, _session.Motion.PeakKmh));
         _view = CollectionViewSource.GetDefaultView(_rows);
         _view.Filter = Matches;
         _savedHidden = config.HiddenParameters ?? "";
@@ -70,7 +75,16 @@ public partial class MainWindow : Window
             else if (problem != null) ShowError("The settings file was not used: " + problem, retry: false);
             if (App.SmokeTest) RunSmokeTest();
         };
-        Closed += (_, _) => { _timer.Stop(); SaveHidden(); StopRecording(); _session.Dispose(); };
+        Closed += async (_, _) =>
+        {
+            _timer.Stop();
+            SaveHidden();
+            StopRecording();
+            _hud?.Close();
+            _session.Dispose();
+            if (_xsOverlay != null) await _xsOverlay.DisposeAsync();
+            if (_ovrToolkit != null) await _ovrToolkit.DisposeAsync();
+        };
     }
 
     private void RunSmokeTest()
@@ -88,6 +102,9 @@ public partial class MainWindow : Window
             Tick();
             UpdateLayout();
         }
+        OnShowHud(this, new RoutedEventArgs());
+        _hud!.Show(_session.Motion);
+        _hud.UpdateLayout();
         Nav.SelectedIndex = 0;
         Tick();
         Parameters.SelectedItem = _rows.FirstOrDefault();
@@ -112,6 +129,11 @@ public partial class MainWindow : Window
     {
         _session.Motion.Tick();
         _ticks++;
+        if (_ticks % 3 == 0)
+        {
+            _hud?.Show(_session.Motion);
+            Notify(_alerts.Readout(_session.Config, _session.Motion.Latest, _session.Now));
+        }
         if (_ticks % 8 == 0 || _drawnVersion < 0) ShowStatus();
         switch (Nav.SelectedIndex)
         {
@@ -481,6 +503,56 @@ public partial class MainWindow : Window
         _listVersion = -1;
     }
 
+    // ---- the headset ----
+
+    private void Notify(OverlayNotification? note)
+    {
+        if (note == null) return;
+        var config = _session.Config;
+        if (config.XsOverlayEnabled)
+            _ = (_xsOverlay ??= new OverlayClient("XSOverlay", Overlays.XsOverlayAddress,
+                n => Overlays.XsOverlay(n, sound: false), Report)).Send(note);
+        if (config.OvrToolkitEnabled)
+            _ = (_ovrToolkit ??= new OverlayClient("OVR Toolkit", Overlays.OvrToolkitAddress,
+                n => Overlays.OvrToolkit(n, _session.Config.OvrToolkitWrist), Report)).Send(note);
+    }
+
+    private void Report(string problem) => ShowError(problem, retry: false);
+
+    /// <summary>Tries the programs ticked on the page, saved or not.</summary>
+    private async void OnTestOverlay(object sender, RoutedEventArgs e)
+    {
+        var note = new OverlayNotification("VRC Debugger", "This is a test pop-up.");
+        var results = new List<string>();
+        var allSent = true;
+        async Task Try(string name, string address, Func<OverlayNotification, IEnumerable<byte[]>> encode)
+        {
+            await using var client = new OverlayClient(name, address, encode);
+            var sent = await client.Send(note);
+            allSent &= sent;
+            results.Add(sent ? $"Sent to {name}." : $"Could not reach {name}. Is it running?");
+        }
+        var wrist = OvrWrist.IsChecked == true;
+        if (XsOn.IsChecked == true)
+            await Try("XSOverlay", Overlays.XsOverlayAddress, n => Overlays.XsOverlay(n, sound: false));
+        if (OvrOn.IsChecked == true)
+            await Try("OVR Toolkit", Overlays.OvrToolkitAddress, n => Overlays.OvrToolkit(n, wrist));
+        if (results.Count == 0) ShowError("Tick XSOverlay or OVR Toolkit first.", retry: false);
+        else ShowInfo(string.Join("\n", results),
+            allSent ? "SystemFillColorSuccessBackgroundBrush" : "SystemFillColorCriticalBackgroundBrush", retry: false);
+    }
+
+    private void OnShowHud(object sender, RoutedEventArgs e)
+    {
+        if (_hud == null)
+        {
+            _hud = new HudWindow();
+            _hud.Closed += (_, _) => _hud = null;
+            _hud.Show();
+        }
+        _hud.Activate();
+    }
+
     // ---- settings, pages, messages ----
 
     private void FillSettings(DebuggerConfig c)
@@ -491,6 +563,12 @@ public partial class MainWindow : Window
         Warn.Text = c.DeltaWarnPercent.ToString();
         Error.Text = c.DeltaErrorPercent.ToString();
         Teleport.Text = c.TeleportThreshold.ToString();
+        XsOn.IsChecked = c.XsOverlayEnabled;
+        OvrOn.IsChecked = c.OvrToolkitEnabled;
+        OvrWrist.IsChecked = c.OvrToolkitWrist;
+        Peaks.IsChecked = c.OverlayPeaks;
+        Anomalies.IsChecked = c.OverlayAnomalies;
+        SpeedEvery.Text = c.OverlaySpeedSeconds.ToString();
     }
 
     private void OnSave(object sender, RoutedEventArgs e)
@@ -503,6 +581,9 @@ public partial class MainWindow : Window
             ReceiveAddress = Address.Text.Trim(), ReceivePort = Whole(Port), HistorySeconds = Whole(Seconds),
             DeltaWarnPercent = Number(Warn), DeltaErrorPercent = Number(Error), TeleportThreshold = Number(Teleport),
             HiddenParameters = Hidden.Text,
+            XsOverlayEnabled = XsOn.IsChecked == true, OvrToolkitEnabled = OvrOn.IsChecked == true,
+            OvrToolkitWrist = OvrWrist.IsChecked == true, OverlayPeaks = Peaks.IsChecked == true,
+            OverlayAnomalies = Anomalies.IsChecked == true, OverlaySpeedSeconds = Whole(SpeedEvery),
         };
         if (config.Validate() is { Count: > 0 } errors) { ShowError(string.Join("\n", errors), retry: false); return; }
         _session.Start(config);

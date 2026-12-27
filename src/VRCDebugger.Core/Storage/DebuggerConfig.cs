@@ -15,6 +15,15 @@ public sealed class DebuggerConfig
     /// <summary>Parameters left out of the list, see <see cref="Logic.NamePatterns"/>.</summary>
     public string HiddenParameters { get; set; } = "";
 
+    /// <summary>Pop-ups in the headset. Only the wearer sees them.</summary>
+    public bool XsOverlayEnabled { get; set; }
+    public bool OvrToolkitEnabled { get; set; }
+    public bool OvrToolkitWrist { get; set; }
+    /// <summary>Seconds between speed pop-ups while moving; 0 for none.</summary>
+    public int OverlaySpeedSeconds { get; set; }
+    public bool OverlayPeaks { get; set; } = true;
+    public bool OverlayAnomalies { get; set; } = true;
+
     public List<string> Validate()
     {
         var errors = new List<string>();
@@ -24,6 +33,8 @@ public sealed class DebuggerConfig
             errors.Add("The warning threshold must be above 0 and below the error threshold.");
         if (!(TeleportThreshold > 0)) errors.Add("The teleport threshold must be above 0.");
         if (HistorySeconds is < 5 or > 300) errors.Add("History must be 5 to 300 seconds.");
+        if (OverlaySpeedSeconds != 0 && OverlaySpeedSeconds is < 2 or > 600)
+            errors.Add("Speed pop-ups must be 0 (off) or every 2 to 600 seconds.");
         return errors;
     }
 

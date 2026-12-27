@@ -176,6 +176,27 @@ await Run("Hide patterns take wildcards and are kept in the settings", () =>
     File.Delete(path);
 });
 
+await Run("Pop-ups are rate limited", () =>
+{
+    var config = new DebuggerConfig { OverlaySpeedSeconds = 5 };
+    var alerts = new OverlayAlerts();
+    MotionFrame At(double time, double speed, FrameClass kind = FrameClass.Ok) =>
+        new() { Time = time, Reported = speed, Class = kind };
+
+    Eq("New top speed", alerts.ForFrame(config, At(0, 10), 36)!.Title);
+    True(alerts.ForFrame(config, At(1, 20), 72) == null, "too soon");
+    Eq("New top speed", alerts.ForFrame(config, At(6, 20), 72)!.Title);
+    True(alerts.ForFrame(config, At(20, 21), 75) == null, "not clearly higher");
+    Eq("Check: Teleport", alerts.ForFrame(config, At(30, 0, FrameClass.Teleport), 75)!.Title);
+    True(alerts.ForFrame(config, At(31, 0, FrameClass.Teleport), 75) == null, "warned just now");
+
+    True(alerts.Readout(config, At(0, 10), 100) != null, "first readout");
+    True(alerts.Readout(config, At(0, 10), 102) == null, "within 5 s");
+    True(alerts.Readout(config, At(0, 0), 200) == null, "standing still");
+    config.OverlaySpeedSeconds = 0;
+    True(alerts.Readout(config, At(0, 10), 300) == null, "off");
+});
+
 await Run("Settings are checked", () =>
 {
     Eq(0, new DebuggerConfig().Validate().Count);

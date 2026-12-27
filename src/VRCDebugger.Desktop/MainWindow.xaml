@@ -332,6 +332,29 @@
                 <TextBox x:Name="Teleport" Width="220" HorizontalAlignment="Left" AutomationProperties.Name="Teleport: jump in units per second"/>
               </StackPanel>
             </Border>
+            <Border Style="{StaticResource Card}">
+              <StackPanel>
+                <TextBlock Style="{StaticResource Heading}" Text="Live HUD in VR"/>
+                <TextBlock Style="{StaticResource Note}" Margin="0,0,0,8"
+                           Text="A small window with speed, G and more, updated live. Pin it in XSOverlay or OVR Toolkit as a window overlay."/>
+                <Button HorizontalAlignment="Left" Click="OnShowHud" Content="Open the HUD window"/>
+              </StackPanel>
+            </Border>
+            <Border Style="{StaticResource Card}">
+              <StackPanel>
+                <TextBlock Style="{StaticResource Heading}" Text="Pop-ups in VR"/>
+                <TextBlock Style="{StaticResource Note}" Margin="0,0,0,8" Text="The overlay program has to be running."/>
+                <CheckBox x:Name="XsOn" Content="XSOverlay"/>
+                <CheckBox x:Name="OvrOn" Content="OVR Toolkit"/>
+                <CheckBox x:Name="OvrWrist" Margin="28,0,0,0" IsEnabled="{Binding IsChecked, ElementName=OvrOn}"
+                          Content="Records and warnings also on the wrist (stay until closed)"/>
+                <CheckBox x:Name="Peaks" Margin="0,8,0,0" Content="New top speed"/>
+                <CheckBox x:Name="Anomalies" Content="Teleports, out-of-physics readings and G spikes"/>
+                <TextBlock Margin="0,8,0,4" Text="Speed every … seconds while moving (0 = off)"/>
+                <TextBox x:Name="SpeedEvery" Width="220" HorizontalAlignment="Left" AutomationProperties.Name="Seconds between speed pop-ups"/>
+                <Button HorizontalAlignment="Left" Margin="0,8,0,0" Click="OnTestOverlay" Content="Send a test pop-up"/>
+              </StackPanel>
+            </Border>
             <Button HorizontalAlignment="Left" MinWidth="120" Style="{DynamicResource AccentButtonStyle}" Click="OnSave" Content="Save"/>
           </StackPanel>
         </ScrollViewer>

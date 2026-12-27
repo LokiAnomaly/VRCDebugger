@@ -3,7 +3,7 @@
 A Windows app for looking at what your VRChat avatar is doing over OSC: avatar parameters, speed, G-force, and checks
 for finding the limits of movement systems such as OpenFlight. It is a rebuild of an older Python "ORP OSC Debugger".
 
-It only listens. It never sends anything to VRChat.
+It never sends anything to VRChat.
 
 ## Pages
 
@@ -18,6 +18,13 @@ It only listens. It never sends anything to VRChat.
 
 On Speed and Diagnostics you can **Freeze** and step through the recording frame by frame, **Record to CSV**,
 reset the peaks or clear everything.
+
+## In VR
+
+- **HUD window** (Settings → Open the HUD window): live speed, G, climb rate, airtime and peaks. Pin it in XSOverlay or
+  OVR Toolkit as a window overlay.
+- **Pop-ups** through XSOverlay or OVR Toolkit: new top speed, strange readings, and optionally your speed every few
+  seconds.
 
 ## Connecting
 
