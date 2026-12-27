@@ -2,7 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:VRCDebugger.Desktop"
-        Title="VRC Debugger" Icon="app.ico" Width="960" Height="820" MinWidth="720" MinHeight="520"
+        Title="VRC Debugger" Icon="app.ico" Width="960" Height="860" MinWidth="720" MinHeight="660"
         WindowStartupLocation="CenterScreen" FontFamily="{StaticResource TextFont}" FontSize="14">
   <Grid>
     <Grid.ColumnDefinitions>
@@ -128,8 +128,31 @@
               <TextBlock DockPanel.Dock="Left" Margin="0,0,8,0" VerticalAlignment="Center" Text="Filter"/>
               <TextBox x:Name="Filter" TextChanged="OnFilter" AutomationProperties.Name="Filter parameters by name"/>
             </DockPanel>
+            <TextBlock Style="{StaticResource Note}" Margin="0,0,0,4" Text="Click a parameter to see how it changed over time."/>
           </StackPanel>
-          <ListView x:Name="Parameters" AutomationProperties.Name="Parameters">
+          <Border x:Name="HistoryPanel" DockPanel.Dock="Bottom" Style="{StaticResource Card}" Margin="0,8,0,0" Visibility="Collapsed">
+            <StackPanel>
+              <DockPanel>
+                <Button DockPanel.Dock="Right" Click="OnCloseHistory" Margin="8,0,0,0" ToolTip="Close"
+                        AutomationProperties.Name="Close the graph"><TextBlock Style="{StaticResource Glyph}" FontSize="12" Text="&#xE711;"/></Button>
+                <ToggleButton x:Name="PauseHistory" DockPanel.Dock="Right" Click="OnPauseHistory" Margin="8,0,0,0" Content="Pause"/>
+                <ComboBox x:Name="Range" DockPanel.Dock="Right" SelectedIndex="1" MinWidth="120" SelectionChanged="OnRange"
+                          AutomationProperties.Name="Time shown">
+                  <ComboBoxItem Content="20 seconds" Tag="20"/>
+                  <ComboBoxItem Content="1 minute" Tag="60"/>
+                  <ComboBoxItem Content="10 minutes" Tag="600"/>
+                  <ComboBoxItem Content="Everything" Tag="0"/>
+                </ComboBox>
+                <StackPanel VerticalAlignment="Center">
+                  <TextBlock x:Name="HistoryName" Style="{StaticResource Heading}" Margin="0" TextTrimming="CharacterEllipsis"/>
+                  <TextBlock x:Name="HistoryStats" Style="{StaticResource Note}" TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+              </DockPanel>
+              <local:GraphView x:Name="HistoryGraph" Height="140" Margin="0,8,0,0" AutomationProperties.Name="Parameter over time"/>
+              <TextBlock x:Name="HistoryText" Margin="0,8,0,0" TextWrapping="Wrap" Visibility="Collapsed"/>
+            </StackPanel>
+          </Border>
+          <ListView x:Name="Parameters" SelectionMode="Single" SelectionChanged="OnSelectParameter" AutomationProperties.Name="Parameters">
             <ListView.View>
               <GridView>
                 <GridViewColumn Header="Parameter" Width="250" DisplayMemberBinding="{Binding Name}"/><GridViewColumn Header="Value" Width="110" DisplayMemberBinding="{Binding Value}"/><GridViewColumn Header="Type" Width="60" DisplayMemberBinding="{Binding Type}"/><GridViewColumn Header="From" Width="70" DisplayMemberBinding="{Binding Kind}"/><GridViewColumn Header="Changes" Width="75" DisplayMemberBinding="{Binding Changes}"/><GridViewColumn Header="Writable" Width="70" DisplayMemberBinding="{Binding Writable}"/>

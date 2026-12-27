@@ -28,6 +28,8 @@ public partial class MainWindow : Window
     private int _ticks;
     private IReadOnlyList<MotionFrame>? _frozen;
     private CsvRecorder? _recorder;
+    private string? _graphed;
+    private (ParameterSample[] Samples, double Now)? _paused;
 
     public MainWindow(string configPath)
     {
@@ -81,6 +83,11 @@ public partial class MainWindow : Window
             Tick();
             UpdateLayout();
         }
+        Nav.SelectedIndex = 0;
+        Tick();
+        Parameters.SelectedItem = _rows.FirstOrDefault();
+        UpdateLayout();
+        if (HistoryPanel.Visibility != Visibility.Visible) failed = true;
         Nav.SelectedIndex = 1;
         OnFreeze(this, new RoutedEventArgs());
         UpdateLayout();
@@ -127,6 +134,7 @@ public partial class MainWindow : Window
             _listVersion = table.ListVersion;
             _rows.Clear();
             foreach (var p in table.All) _rows.Add(new ParameterRow(p));
+            Parameters.SelectedItem = _rows.FirstOrDefault(r => r.Name == _graphed);
         }
         else if (_ticks % 4 == 0)
         {
@@ -134,6 +142,8 @@ public partial class MainWindow : Window
             foreach (var row in _rows) row.Update();
             if (hidden) _view.Refresh();
         }
+
+        if (_graphed != null && _paused == null && _ticks % 3 == 0) ShowHistory();
 
         AvatarName.Text = table.AvatarName is { Length: > 0 } name ? name
             : table.AvatarId != null ? "Name not found" : "No avatar reported yet";
@@ -165,6 +175,80 @@ public partial class MainWindow : Window
     {
         try { Clipboard.SetText(_session.Parameters.AvatarId ?? ""); }
         catch (System.Runtime.InteropServices.COMException) { ShowError("The clipboard is busy. Try again.", retry: false); }
+    }
+
+    // ---- one parameter over time ----
+
+    private void OnSelectParameter(object sender, SelectionChangedEventArgs e)
+    {
+        // The list also loses its selection by filtering; the graph stays until it is closed.
+        if (Parameters.SelectedItem is not ParameterRow row || row.Name == _graphed) return;
+        _graphed = row.Name;
+        _paused = null;
+        PauseHistory.IsChecked = false;
+        HistoryPanel.Visibility = Visibility.Visible;
+        ShowHistory();
+    }
+
+    private void OnCloseHistory(object sender, RoutedEventArgs e)
+    {
+        _graphed = null;
+        _paused = null;
+        Parameters.SelectedItem = null;
+        HistoryPanel.Visibility = Visibility.Collapsed;
+    }
+
+    private void OnPauseHistory(object sender, RoutedEventArgs e)
+    {
+        _paused = PauseHistory.IsChecked == true
+            ? (_session.Parameters.Find(_graphed!)?.History.ToArray() ?? [], _session.Now)
+            : null;
+        ShowHistory();
+    }
+
+    private void OnRange(object sender, SelectionChangedEventArgs e)
+    {
+        if (_session != null && _graphed != null) ShowHistory();
+    }
+
+    private void ShowHistory()
+    {
+        var parameter = _session.Parameters.Find(_graphed!);
+        IReadOnlyCollection<ParameterSample> samples = _paused?.Samples ?? parameter?.History ?? [];
+        var now = _paused?.Now ?? _session.Now;
+        HistoryName.Text = _graphed;
+
+        var seconds = double.Parse((string)((ComboBoxItem)Range.SelectedItem).Tag);
+        if (seconds == 0) seconds = samples.Count == 0 ? 20 : Math.Max(1, now - samples.First().Time);
+
+        // Text values cannot be drawn, so list the latest ones.
+        var isText = samples.Count > 0 && samples.Last().Text != null;
+        HistoryGraph.Visibility = isText ? Visibility.Collapsed : Visibility.Visible;
+        HistoryText.Visibility = isText ? Visibility.Visible : Visibility.Collapsed;
+        if (isText)
+        {
+            HistoryStats.Text = "Text value: latest changes";
+            HistoryText.Text = string.Join("\n",
+                samples.TakeLast(6).Reverse().Select(s => $"{now - s.Time:0.0} s ago:  {s.Text}"));
+            return;
+        }
+
+        var points = StepSeries.Build(samples, now, seconds);
+        var values = points.Select(p => p.V).Where(double.IsFinite).ToArray();
+        if (values.Length == 0)
+        {
+            HistoryStats.Text = "Nothing received yet. VRChat sends a value when it changes.";
+            HistoryGraph.Show([], seconds);
+            return;
+        }
+        double lowest = values.Min(), highest = values.Max();
+        var bottom = Math.Min(0, lowest);
+        var span = highest > bottom ? highest - bottom : 1;
+        var received = samples.Count(s => s.Time >= now - seconds);
+        HistoryStats.Text = $"Now {points[^1].V:0.####}   Lowest {lowest:0.####}   Highest {highest:0.####}   " +
+                            $"{received} received in this time";
+        HistoryGraph.Show([new GraphSeries(points, SpeedBrush)], seconds, null,
+            bottom < 0 ? bottom - span * 0.08 : 0, bottom + span * 1.08);
     }
 
     /// <summary>Shows the newest frame, or while frozen the chosen one.</summary>
@@ -346,6 +430,8 @@ public partial class MainWindow : Window
     private void OnClear(object sender, RoutedEventArgs e)
     {
         Resume();
+        _paused = null;
+        PauseHistory.IsChecked = false;
         _session.Clear();
         _listVersion = -1;
     }

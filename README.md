@@ -9,7 +9,7 @@ It only listens. It never sends anything to VRChat.
 
 - **Avatar**: avatar name and ID, eye height, scale, VR or desktop, tracking type, and every parameter received, with
   type, value, number of changes and whether it is writable. Names and the parameter list come from the OSC files
-  VRChat writes for each avatar.
+  VRChat writes for each avatar. Click a parameter to graph how it changed over time.
 - **Speed**: km/h, units per second, estimated G-force, speed across and up/down, turn rate, airtime, peaks and graphs.
 - **Diagnostics**: reported against calculated velocity magnitude, frame and G classification, curvature, the
   engine-limit proximity (ELPE) score with its parts, and graphs.

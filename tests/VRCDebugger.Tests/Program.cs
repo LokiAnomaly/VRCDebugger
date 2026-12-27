@@ -144,6 +144,21 @@ await Run("CSV uses dots for decimals whatever the Windows language", () =>
     finally { System.Globalization.CultureInfo.CurrentCulture = before; }
 });
 
+await Run("Parameter history draws as steps and keeps spikes when thinned", () =>
+{
+    var table = new ParameterTable();
+    table.Set("A", 1f, 1); table.Set("A", true, 5); table.Set("A", 3, 8);
+    var steps = StepSeries.Build(table.Find("A")!.History, now: 10, seconds: 6);
+    Eq("-6:1 -5:1 -5:1 -2:1 -2:3 0:3", string.Join(" ", steps.Select(p => $"{p.T}:{p.V}")));
+    Eq(0, StepSeries.Build([], 10, 6).Count);
+
+    for (var i = 0; i < Parameter.MaxSamples + 5; i++) table.Set("B", i == 20_000 ? 100f : 0f, i * 0.001);
+    Eq(Parameter.MaxSamples, table.Find("B")!.History.Count);
+    var thin = StepSeries.Build(table.Find("B")!.History, 31, 31, buckets: 100);
+    True(thin.Count <= 404, $"{thin.Count} points");
+    Eq(100.0, thin.Max(p => p.V));
+});
+
 await Run("Settings are checked", () =>
 {
     Eq(0, new DebuggerConfig().Validate().Count);

@@ -15,6 +15,7 @@ public sealed class DebugSession : IDisposable
     private readonly string _avatarRoot;
     private readonly TimeProvider _time;
     private UdpClient? _socket;
+    private readonly long _started;
     private long _lastMessage;
 
     public DebuggerConfig Config { get; private set; }
@@ -31,7 +32,11 @@ public sealed class DebugSession : IDisposable
         _avatarRoot = avatarRoot ?? AvatarOscConfig.DefaultRoot;
         _time = time ?? TimeProvider.System;
         Motion = new MotionMonitor(config, _time);
+        _started = _time.GetTimestamp();
     }
+
+    /// <summary>Seconds since the session was created; the clock of the parameter histories.</summary>
+    public double Now => _time.GetElapsedTime(_started).TotalSeconds;
 
     /// <summary>Starts, or restarts with new settings.</summary>
     public void Start(DebuggerConfig? config = null)
@@ -82,7 +87,7 @@ public sealed class DebugSession : IDisposable
         }
         if (!message.Address.StartsWith(ParameterTable.Prefix, StringComparison.Ordinal)) return;
         var name = message.Address[ParameterTable.Prefix.Length..];
-        Parameters.Set(name, value);
+        Parameters.Set(name, value, Now);
         Motion.Feed(name, value);
     }
 

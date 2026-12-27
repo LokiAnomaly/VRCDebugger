@@ -3,10 +3,27 @@ using VRCDebugger.Storage;
 
 namespace VRCDebugger.Logic;
 
+/// <summary>One received value. <paramref name="Text"/> is set only for values that are not numbers.</summary>
+public readonly record struct ParameterSample(double Time, double Value, string? Text = null);
+
 /// <summary>One avatar parameter, as far as OSC and VRChat's avatar file tell.</summary>
 public sealed class Parameter
 {
+    /// <summary>How many values are kept per parameter.</summary>
+    public const int MaxSamples = 30_000;
+
+    private readonly Queue<ParameterSample> _history = new();
+
     public required string Name { get; init; }
+    public IReadOnlyCollection<ParameterSample> History => _history;
+
+    internal void Remember(double time, object value)
+    {
+        _history.Enqueue(value is float or int or bool
+            ? new ParameterSample(time, Convert.ToDouble(value))
+            : new ParameterSample(time, double.NaN, Convert.ToString(value, CultureInfo.InvariantCulture)));
+        if (_history.Count > MaxSamples) _history.Dequeue();
+    }
     public string Type { get; set; } = "";
     public object? Value { get; set; }
     public int Changes { get; set; }
@@ -50,11 +67,12 @@ public sealed class ParameterTable
 
     public double? Number(string name) => Find(name)?.Value is float or int or bool ? Convert.ToDouble(Find(name)!.Value) : null;
 
-    public void Set(string name, object value)
+    public void Set(string name, object value, double time = 0)
     {
         var p = Get(name);
         p.Value = value;
         p.Changes++;
+        p.Remember(time, value);
         if (p.Type.Length == 0) p.Type = value switch { bool => "Bool", int => "Int", float => "Float", _ => "Text" };
     }
 
