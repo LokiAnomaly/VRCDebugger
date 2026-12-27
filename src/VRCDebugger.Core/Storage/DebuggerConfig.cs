@@ -12,6 +12,8 @@ public sealed class DebuggerConfig
     /// <summary>A jump in speed (units per second) between two frames that counts as a teleport.</summary>
     public double TeleportThreshold { get; set; } = 500;
     public int HistorySeconds { get; set; } = 20;
+    /// <summary>Parameters left out of the list, see <see cref="Logic.NamePatterns"/>.</summary>
+    public string HiddenParameters { get; set; } = "";
 
     public List<string> Validate()
     {

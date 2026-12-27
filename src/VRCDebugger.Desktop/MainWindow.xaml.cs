@@ -29,6 +29,8 @@ public partial class MainWindow : Window
     private IReadOnlyList<MotionFrame>? _frozen;
     private CsvRecorder? _recorder;
     private string? _graphed;
+    private NamePatterns _hidden = new("");
+    private string _savedHidden = "";
     private (ParameterSample[] Samples, double Now)? _paused;
 
     public MainWindow(string configPath)
@@ -50,8 +52,11 @@ public partial class MainWindow : Window
         _session = new DebugSession(config);
         _view = CollectionViewSource.GetDefaultView(_rows);
         _view.Filter = Matches;
+        _savedHidden = config.HiddenParameters ?? "";
         _view.SortDescriptions.Add(new SortDescription(nameof(ParameterRow.Name), ListSortDirection.Ascending));
         Parameters.ItemsSource = _view;
+        Hidden.Text = _savedHidden;
+        _hidden = new NamePatterns(_savedHidden);
         FillSettings(config);
         VersionText.Text = $"VRC Debugger {typeof(MainWindow).Assembly.GetName().Version?.ToString(3)}";
         Nav.SelectedIndex = 0;
@@ -65,7 +70,7 @@ public partial class MainWindow : Window
             else if (problem != null) ShowError("The settings file was not used: " + problem, retry: false);
             if (App.SmokeTest) RunSmokeTest();
         };
-        Closed += (_, _) => { _timer.Stop(); StopRecording(); _session.Dispose(); };
+        Closed += (_, _) => { _timer.Stop(); SaveHidden(); StopRecording(); _session.Dispose(); };
     }
 
     private void RunSmokeTest()
@@ -159,17 +164,57 @@ public partial class MainWindow : Window
         Seated.Text = $"{Yes(table.Number("Seated"))} / {Yes(table.Number("InStation"))}";
         Upright.Text = table.Number("Upright") is { } u ? $"{u:P0}" : "–";
         Count.Text = _rows.Count.ToString();
+        var left = _rows.Count(r => _hidden.Matches(r.Name));
+        ListNote.Text = (left == 0 ? "" : $"{left} hidden by your list. ")
+            + "Click a parameter to see how it changed over time; right-click to hide it.";
     }
 
     private bool Matches(object item)
     {
         var row = (ParameterRow)item;
-        return (HideBuiltIn.IsChecked != true || !row.Parameter.BuiltIn)
+        return !_hidden.Matches(row.Name)
+            && (HideBuiltIn.IsChecked != true || !row.Parameter.BuiltIn)
             && (OnlyChanged.IsChecked != true || row.Changes > 0)
             && row.Name.Contains(Filter.Text.Trim(), StringComparison.OrdinalIgnoreCase);
     }
 
     private void OnFilter(object sender, RoutedEventArgs e) => _view?.Refresh();
+
+    private void OnHidden(object sender, TextChangedEventArgs e)
+    {
+        if (_session == null) return;
+        _session.Config.HiddenParameters = Hidden.Text;
+        _hidden = new NamePatterns(Hidden.Text);
+        _view.Refresh();
+    }
+
+    private void OnHiddenDone(object sender, RoutedEventArgs e) => SaveHidden();
+
+    private void OnHideSelected(object sender, RoutedEventArgs e)
+    {
+        if (Parameters.SelectedItem is not ParameterRow row) return;
+        if (row.Name == _graphed) OnCloseHistory(sender, e);
+        Hidden.Text = NamePatterns.Add(Hidden.Text, row.Name);
+        SaveHidden();
+    }
+
+    private void SaveHidden()
+    {
+        if (Hidden.Text == _savedHidden) return;
+        try
+        {
+            _store.Save(_session.Config);
+            _savedHidden = Hidden.Text;
+        }
+        catch (Exception x) when (x is IOException or UnauthorizedAccessException)
+        {
+            ShowError("Could not save the hide list: " + x.Message, retry: false);
+        }
+    }
+
+    /// <summary>The name column takes the room the other columns leave; VRCFury names are long.</summary>
+    private void OnListSize(object sender, SizeChangedEventArgs e) =>
+        NameColumn.Width = Math.Max(250, e.NewSize.Width - 440);
 
     private void OnCopyId(object sender, RoutedEventArgs e)
     {
@@ -457,6 +502,7 @@ public partial class MainWindow : Window
         {
             ReceiveAddress = Address.Text.Trim(), ReceivePort = Whole(Port), HistorySeconds = Whole(Seconds),
             DeltaWarnPercent = Number(Warn), DeltaErrorPercent = Number(Error), TeleportThreshold = Number(Teleport),
+            HiddenParameters = Hidden.Text,
         };
         if (config.Validate() is { Count: > 0 } errors) { ShowError(string.Join("\n", errors), retry: false); return; }
         _session.Start(config);

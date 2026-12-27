@@ -159,6 +159,23 @@ await Run("Parameter history draws as steps and keeps spikes when thinned", () =
     Eq(100.0, thin.Max(p => p.V));
 });
 
+await Run("Hide patterns take wildcards and are kept in the settings", () =>
+{
+    var hidden = new NamePatterns(" vf_* ; *Tracking*, Go/?oco;");
+    True(hidden.Matches("VF_V7_TC/Misc/trackingLeftFoot"), "prefix");
+    True(hidden.Matches("Left_tracking_on") && hidden.Matches("Go/Loco"), "middle and single");
+    True(!hidden.Matches("MyVF_thing") && !hidden.Matches("Go/Locomotion"), "others stay");
+    True(!new NamePatterns("").Matches("A"), "empty");
+    Eq("VF_*; A?B", NamePatterns.Add("VF_*; ", "A,B"));
+    Eq("Wings", NamePatterns.Add("", "Wings"));
+
+    var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".json");
+    var store = new JsonFileStore<DebuggerConfig>(path);
+    store.Save(new DebuggerConfig { HiddenParameters = "VF_*" });
+    Eq("VF_*", store.Load().HiddenParameters);
+    File.Delete(path);
+});
+
 await Run("Settings are checked", () =>
 {
     Eq(0, new DebuggerConfig().Validate().Count);

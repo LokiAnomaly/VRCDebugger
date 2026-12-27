@@ -128,7 +128,13 @@
               <TextBlock DockPanel.Dock="Left" Margin="0,0,8,0" VerticalAlignment="Center" Text="Filter"/>
               <TextBox x:Name="Filter" TextChanged="OnFilter" AutomationProperties.Name="Filter parameters by name"/>
             </DockPanel>
-            <TextBlock Style="{StaticResource Note}" Margin="0,0,0,4" Text="Click a parameter to see how it changed over time."/>
+            <DockPanel Margin="0,0,0,8">
+              <TextBlock DockPanel.Dock="Left" Margin="0,0,8,0" VerticalAlignment="Center" Text="Hide"/>
+              <TextBox x:Name="Hidden" TextChanged="OnHidden" LostFocus="OnHiddenDone"
+                       ToolTip="Names to leave out, separated by ; or , — for example VF_*; *Tracking*"
+                       AutomationProperties.Name="Parameters to hide, for example VF_ star"/>
+            </DockPanel>
+            <TextBlock x:Name="ListNote" Style="{StaticResource Note}" Margin="0,0,0,4"/>
           </StackPanel>
           <Border x:Name="HistoryPanel" DockPanel.Dock="Bottom" Style="{StaticResource Card}" Margin="0,8,0,0" Visibility="Collapsed">
             <StackPanel>
@@ -152,10 +158,15 @@
               <TextBlock x:Name="HistoryText" Margin="0,8,0,0" TextWrapping="Wrap" Visibility="Collapsed"/>
             </StackPanel>
           </Border>
-          <ListView x:Name="Parameters" SelectionMode="Single" SelectionChanged="OnSelectParameter" AutomationProperties.Name="Parameters">
+          <ListView x:Name="Parameters" SelectionMode="Single" SelectionChanged="OnSelectParameter" SizeChanged="OnListSize" AutomationProperties.Name="Parameters">
+            <ListView.ContextMenu>
+              <ContextMenu>
+                <MenuItem Header="Hide this parameter" Click="OnHideSelected"/>
+              </ContextMenu>
+            </ListView.ContextMenu>
             <ListView.View>
               <GridView>
-                <GridViewColumn Header="Parameter" Width="250" DisplayMemberBinding="{Binding Name}"/><GridViewColumn Header="Value" Width="110" DisplayMemberBinding="{Binding Value}"/><GridViewColumn Header="Type" Width="60" DisplayMemberBinding="{Binding Type}"/><GridViewColumn Header="From" Width="70" DisplayMemberBinding="{Binding Kind}"/><GridViewColumn Header="Changes" Width="75" DisplayMemberBinding="{Binding Changes}"/><GridViewColumn Header="Writable" Width="70" DisplayMemberBinding="{Binding Writable}"/>
+                <GridViewColumn x:Name="NameColumn" Header="Parameter" Width="250" DisplayMemberBinding="{Binding Name}"/><GridViewColumn Header="Value" Width="110" DisplayMemberBinding="{Binding Value}"/><GridViewColumn Header="Type" Width="60" DisplayMemberBinding="{Binding Type}"/><GridViewColumn Header="From" Width="70" DisplayMemberBinding="{Binding Kind}"/><GridViewColumn Header="Changes" Width="85" DisplayMemberBinding="{Binding Changes}"/><GridViewColumn Header="Writable" Width="80" DisplayMemberBinding="{Binding Writable}"/>
               </GridView>
             </ListView.View>
           </ListView>
