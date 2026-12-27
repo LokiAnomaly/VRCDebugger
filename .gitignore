@@ -1,0 +1,10 @@
+bin/
+obj/
+publish/
+out/
+.vs/
+*.user
+# personal settings and recordings
+debugger_config.json
+*.csv
+*.json.tmp
