@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Media;
 using VRCDebugger.Logic;
 
@@ -14,6 +15,10 @@ public sealed class HudWindow : Window
     private readonly TextBlock _speed = Line(64, Brushes.White), _unit = Line(16, Brushes.Silver),
         _others = Line(22, Brushes.White), _now = Line(22, Brushes.White), _peak = Line(18, Brushes.Silver);
 
+    /// <summary>How many clicks the big number is past the first chosen unit.</summary>
+    private int _clicks;
+    private MotionMonitor? _motion;
+
     public HudWindow()
     {
         Title = "VRC Debugger HUD";
@@ -22,6 +27,14 @@ public sealed class HudWindow : Window
         MinWidth = 200;
         MinHeight = 140;
         Topmost = true;
+        // A click anywhere changes the unit of the big number.
+        Cursor = new Cursor(StandardCursorType.Hand);
+        PointerPressed += (_, e) =>
+        {
+            if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed || _motion == null) return;
+            _clicks++;
+            Show(_motion);
+        };
         Background = new SolidColorBrush(Color.FromRgb(20, 20, 24));
         var panel = new StackPanel { Width = 320, Margin = new Thickness(10) };
         foreach (var line in new[] { _speed, _unit, _others, _now, _peak }) panel.Children.Add(line);
@@ -38,7 +51,12 @@ public sealed class HudWindow : Window
     public void Show(MotionMonitor motion)
     {
         var config = motion.Config;
-        var (factor, unit) = SpeedUnits.Graph(config);
+        _motion = motion;
+        var units = new List<(double Factor, string Name)>(3);
+        if (config.ShowKmh) units.Add((Analysis.UnityToKmh, "km/h"));
+        if (config.ShowMetresPerSecond) units.Add((1, "m/s"));
+        if (config.ShowMph) units.Add((SpeedUnits.UnityToMph, "mph"));
+        var (factor, unit) = units[_clicks % units.Count];
         var f = motion.Latest;
         _speed.Text = f == null ? "–" : $"{f.Speed * factor:0.0}";
         // The big number's unit, then the same speed in any other chosen units.
