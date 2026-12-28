@@ -93,7 +93,19 @@ public sealed class GraphView : Control
             dc.DrawGeometry(null, new Pen(s.Brush, s.Thickness, lineJoin: PenLineJoin.Round), geometry);
         }
         if (_cursor is { } c)
-            dc.DrawLine(new Pen(text, 1, DashStyle.Dot), new Point(X(c), area.Top), new Point(X(c), area.Bottom));
+        {
+            // Solid: DashStyle.Dot has zero-length dashes, which flat line caps do not draw at all.
+            dc.DrawLine(new Pen(text, 1.5), new Point(X(c), area.Top), new Point(X(c), area.Bottom));
+            // A dot on each line, at the value it had then.
+            foreach (var s in _series)
+                for (var i = s.Points.Count - 1; i >= 0; i--)
+                {
+                    var (t, v) = s.Points[i];
+                    if (t > c) continue;
+                    if (double.IsFinite(v)) dc.DrawEllipse(s.Brush, null, new Point(X(c), Y(Math.Clamp(v, low, high))), 3.5, 3.5);
+                    break;
+                }
+        }
         clip.Dispose();
     }
 

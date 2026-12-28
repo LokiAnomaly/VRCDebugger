@@ -40,6 +40,10 @@ public sealed class MotionMonitor
     private const double GroupSeconds = 0.004, HoldAfter = 0.1, HoldEvery = 0.05;
     /// <summary>A change after a quiet spell happened within one animator frame, not over the whole spell.</summary>
     private const double LongestStep = 0.1;
+    /// <summary>How long the magnitude and X, Y, Z must disagree before it counts.</summary>
+    private const double SettleSeconds = 0.15;
+    /// <summary>Differences in units per second too small to matter, however large as a percentage.</summary>
+    private const double SmallestDifference = 0.1;
 
     private readonly TimeProvider _time;
     private readonly long _start;
@@ -51,7 +55,8 @@ public sealed class MotionMonitor
     private double? _lastSpeed;
     private double _lastTime;
     private (double, double, double)? _lastVector;
-    private double? _airSince;
+    private double? _airSince, _disagreeSince;
+    private bool _unsettled;
 
     public DebuggerConfig Config { get; set; }
     public MotionFrame? Latest { get; private set; }
@@ -116,6 +121,12 @@ public sealed class MotionMonitor
     {
         if (_pending.Count > 0 && Now - _pendingSince >= GroupSeconds) Complete();
         if (_airSince != null) LongestAirtime = Math.Max(LongestAirtime, Airtime);
+        // Nothing more arrived to explain a disagreement: judge the values as they stand.
+        if (_unsettled && _pending.Count == 0 && Now - _disagreeSince >= SettleSeconds)
+        {
+            _pendingSince = Now;
+            Complete();
+        }
         if (Latest is { } last && _pending.Count == 0 && Now - last.Time >= (last.Held ? HoldEvery : HoldAfter))
             Add(last with { Time = Now, GRaw = 0, G = 0, GClass = GClass.Ok, Held = true });
     }
@@ -135,7 +146,7 @@ public sealed class MotionMonitor
         {
             deltaAbs = Math.Abs(r - m);
             // Percentages of almost nothing mean nothing.
-            deltaPercent = Math.Max(m, r) < 0.05 ? 0 : deltaAbs / Math.Max(m, 1e-9) * 100;
+            deltaPercent = deltaAbs < SmallestDifference ? 0 : deltaAbs / Math.Max(m, 1e-9) * 100;
         }
 
         var frame = new MotionFrame
@@ -143,14 +154,29 @@ public sealed class MotionMonitor
             Time = now, X = x, Y = y, Z = z, Reported = reported, Calculated = calculated,
             DeltaAbs = deltaAbs, DeltaPercent = deltaPercent,
         };
+        _unsettled = false;
         if (!finite)
         {
+            _disagreeSince = null;
             Add(frame with { Class = FrameClass.Invalid });
             return;
         }
 
         var speed = frame.Speed;
         var teleport = _lastSpeed is { } before && Math.Abs(speed - before) > Config.TeleportThreshold;
+        // VRChat sends each value in its own message, so a frame can mix new values with old ones.
+        // A disagreement is only judged once it has lasted; until then the percentage is unknown.
+        if (deltaPercent >= Config.DeltaWarnPercent)
+        {
+            _disagreeSince ??= now;
+            if (now - _disagreeSince < SettleSeconds && !(teleport && deltaPercent <= 50))
+            {
+                _unsettled = true;
+                deltaPercent = null;
+                frame = frame with { DeltaPercent = null };
+            }
+        }
+        else _disagreeSince = null;
         var kind = Analysis.Classify(reported, calculated, deltaPercent, x, y, z, teleport,
             Config.DeltaWarnPercent, Config.DeltaErrorPercent);
 
@@ -219,7 +245,8 @@ public sealed class MotionMonitor
     {
         ResetPeaks();
         _history.Clear(); _gWindow.Clear(); _curveWindow.Clear(); _pending.Clear();
-        _x = _y = _z = _reported = _lastSpeed = _airSince = null;
+        _x = _y = _z = _reported = _lastSpeed = _airSince = _disagreeSince = null;
+        _unsettled = false;
         _lastVector = null;
         Latest = Previous = null;
         InferredMaxSpeed = Analysis.MaxReasonableSpeed;

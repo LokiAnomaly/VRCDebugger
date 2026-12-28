@@ -80,6 +80,22 @@ await Run("Checks: mismatch, teleport, out of physics, invalid", () =>
     Eq(FrameClass.Invalid, m.Latest!.Class);
 });
 
+await Run("A mismatch counts only when it lasts", () =>
+{
+    var time = new ManualTime();
+    var m = new MotionMonitor(new DebuggerConfig(), time);
+    void Step(double s) { time.Seconds += s; m.Tick(); }
+    m.Feed("VelocityMagnitude", 0f); Step(0.02);
+    m.Feed("VelocityX", 0f); m.Feed("VelocityY", 0f); m.Feed("VelocityZ", 0.9f); Step(0.02);
+    Eq(FrameClass.Ok, m.Latest!.Class, "magnitude still to come");
+    m.Feed("VelocityMagnitude", 0.9f); Step(0.02);
+    Eq(FrameClass.Ok, m.Latest!.Class);
+    Step(0.3);
+    Eq(FrameClass.Ok, m.Latest!.Class, "settled");
+    m.Feed("VelocityMagnitude", 5f); Step(0.02); Step(0.2);
+    Eq(FrameClass.UnitMismatch, m.Latest!.Class, "lasting");
+});
+
 await Run("Airtime follows Grounded", () =>
 {
     var time = new ManualTime();
