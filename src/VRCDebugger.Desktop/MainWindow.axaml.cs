@@ -347,7 +347,9 @@ public partial class MainWindow : Window
         double? cursor = _frozen != null && f != null ? f.Time - end : null;
 
         static string N(double? v, string format = "0.###") => v?.ToString(format) ?? "–";
-        static string Kmh(double v) => $"{v:0.#} km/h";
+        var units = _session.Config;
+        var factor = SpeedUnits.Graph(units).Factor;
+        string Kmh(double v) => SpeedUnits.Text(units, v / Analysis.UnityToKmh, separator: "\n");
 
         if (Nav.SelectedIndex == 1)
         {
@@ -361,9 +363,9 @@ public partial class MainWindow : Window
             Air.Text = $"{motion.Airtime:0.0} s";
             LongestAir.Text = $"{motion.LongestAirtime:0.0} s";
             Xyz.Text = $"X {N(f?.X)}    Y {N(f?.Y)}    Z {N(f?.Z)}    (sideways, up, forward)";
-            Graph(SpeedGraph, frames, end, cursor, null, null, null, (x => x.Kmh, SpeedBrush, 1.8));
-            Graph(VerticalGraph, frames, end, cursor, null, VerticalFloor(frames), null,
-                (x => x.Vertical * Analysis.UnityToKmh, VerticalBrush, 1.8));
+            Graph(SpeedGraph, frames, end, cursor, null, null, null, (x => x.Speed * factor, SpeedBrush, 1.8));
+            Graph(VerticalGraph, frames, end, cursor, null, VerticalFloor(frames, factor), null,
+                (x => x.Vertical * factor, VerticalBrush, 1.8));
             Graph(GGraph, frames, end, cursor, [Analysis.HumanG, Analysis.SimulationG], null, null,
                 (x => x.GRaw, GRawBrush, 1), (x => x.G, GBrush, 1.8));
             return;
@@ -406,12 +408,12 @@ public partial class MainWindow : Window
         Kmh.Text = f == null ? "–" : $"{f.Kmh:0.0}";
         Raw.Text = f == null ? "–" : $"{f.Speed:0.00}";
         GNow.Text = f == null ? "–" : $"{f.G:0.00}";
-        Across.Text = f == null ? "–" : $"{f.Horizontal * Analysis.UnityToKmh:0.#} km/h";
-        UpDown.Text = f == null ? "–" : $"{f.Vertical * Analysis.UnityToKmh:0.#} km/h";
+        Across.Text = f == null ? "–" : SpeedUnits.Text(_session.Config, f.Horizontal, separator: "\n");
+        UpDown.Text = f == null ? "–" : SpeedUnits.Text(_session.Config, f.Vertical, separator: "\n");
     }
 
-    private static double? VerticalFloor(IReadOnlyList<MotionFrame> frames) =>
-        frames.Count == 0 ? null : Math.Min(0, frames.Min(f => f.Vertical) * Analysis.UnityToKmh * 1.08);
+    private static double? VerticalFloor(IReadOnlyList<MotionFrame> frames, double factor) =>
+        frames.Count == 0 ? null : Math.Min(0, frames.Min(f => f.Vertical) * factor * 1.08);
 
     private void Graph(GraphView graph, IReadOnlyList<MotionFrame> frames, double end, double? cursor, double[]? guides,
         double? min, double? max, params (Func<MotionFrame, double> Value, IBrush Brush, double Thickness)[] lines) =>
@@ -585,6 +587,21 @@ public partial class MainWindow : Window
         Peaks.IsChecked = c.OverlayPeaks;
         Anomalies.IsChecked = c.OverlayAnomalies;
         SpeedEvery.Text = c.OverlaySpeedSeconds.ToString();
+        KmhOn.IsChecked = c.ShowKmh;
+        MsOn.IsChecked = c.ShowMetresPerSecond;
+        ApplyUnits(c);
+    }
+
+    /// <summary>Titles and cards that depend on the chosen speed units.</summary>
+    private void ApplyUnits(DebuggerConfig c)
+    {
+        var unit = SpeedUnits.Graph(c).Name;
+        KmhCard.IsVisible = c.ShowKmh;
+        RawTitle.Text = c.ShowMetresPerSecond ? "Speed (m/s)" : "Units per second";
+        SpeedTitle.Text = $"Speed ({unit})";
+        VerticalTitle.Text = $"Up and down ({unit})";
+        Avalonia.Automation.AutomationProperties.SetName(SpeedGraph, SpeedTitle.Text);
+        Avalonia.Automation.AutomationProperties.SetName(VerticalGraph, VerticalTitle.Text);
     }
 
     private void OnSave(object? sender, RoutedEventArgs e)
@@ -600,9 +617,11 @@ public partial class MainWindow : Window
             XsOverlayEnabled = XsOn.IsChecked == true, OvrToolkitEnabled = OvrOn.IsChecked == true,
             OvrToolkitWrist = OvrWrist.IsChecked == true, OverlayPeaks = Peaks.IsChecked == true,
             OverlayAnomalies = Anomalies.IsChecked == true, OverlaySpeedSeconds = Whole(SpeedEvery),
+            ShowKmh = KmhOn.IsChecked == true, ShowMetresPerSecond = MsOn.IsChecked == true,
         };
         if (config.Validate() is { Count: > 0 } errors) { ShowError(string.Join("\n", errors), retry: false); return; }
         _session.Start(config);
+        ApplyUnits(config);
         try { _store.Save(config); }
         catch (Exception x) when (x is IOException or UnauthorizedAccessException)
         {

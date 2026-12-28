@@ -23,14 +23,14 @@ public sealed class OverlayAlerts
             _lastAnomaly = frame.Time;
             var what = frame.Class is FrameClass.Ok or FrameClass.Warn or FrameClass.Error
                 ? "G spike" : frame.Class.ToString();
-            return new OverlayNotification("Check: " + what, $"{frame.Kmh:0} km/h   {frame.G:0.#} G");
+            return new OverlayNotification("Check: " + what, $"{SpeedUnits.Text(config, frame.Speed, "0")}   {frame.G:0.#} G");
         }
 
         // A record has to be clearly higher than the one last shown.
         if (config.OverlayPeaks && peakKmh >= Math.Max(10, _announced * 1.1) && frame.Time - _lastPeak >= PeakGap)
         {
             (_announced, _lastPeak) = (peakKmh, frame.Time);
-            return new OverlayNotification("New top speed", $"{peakKmh:0.#} km/h");
+            return new OverlayNotification("New top speed", SpeedUnits.Text(config, peakKmh / Analysis.UnityToKmh));
         }
         return null;
     }
@@ -41,7 +41,7 @@ public sealed class OverlayAlerts
         if (config.OverlaySpeedSeconds <= 0 || frame == null || frame.Kmh < 1) return null;
         if (now - _lastReadout < config.OverlaySpeedSeconds) return null;
         _lastReadout = now;
-        return new OverlayNotification($"{frame.Kmh:0.#} km/h",
-            $"{frame.G:0.##} G   up/down {frame.Vertical * Analysis.UnityToKmh:0.#} km/h", Notable: false);
+        return new OverlayNotification(SpeedUnits.Text(config, frame.Speed),
+            $"{frame.G:0.##} G   up/down {SpeedUnits.Text(config, frame.Vertical, separator: " / ")}", Notable: false);
     }
 }

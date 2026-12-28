@@ -23,7 +23,6 @@ public sealed class HudWindow : Window
         MinHeight = 140;
         Topmost = true;
         Background = new SolidColorBrush(Color.FromRgb(20, 20, 24));
-        _unit.Text = "km/h";
         var panel = new StackPanel { Width = 320, Margin = new Thickness(10) };
         foreach (var line in new[] { _speed, _unit, _now, _peak }) panel.Children.Add(line);
         // Scales with the window, so it can be made as large as is comfortable to read.
@@ -38,10 +37,13 @@ public sealed class HudWindow : Window
 
     public void Show(MotionMonitor motion)
     {
+        var config = motion.Config;
+        var (factor, unit) = SpeedUnits.Graph(config);
         var f = motion.Latest;
-        _speed.Text = f == null ? "–" : $"{f.Kmh:0.0}";
+        _speed.Text = f == null ? "–" : $"{f.Speed * factor:0.0}";
+        _unit.Text = config.ShowKmh && config.ShowMetresPerSecond && f != null ? $"km/h    {f.Speed:0.0} m/s" : unit;
         _now.Text = f == null ? "waiting for VRChat"
-            : $"{f.G:0.0} G    ↕ {f.Vertical * Analysis.UnityToKmh:0} km/h    air {motion.Airtime:0.0} s";
-        _peak.Text = $"top {motion.PeakKmh:0.0} km/h    {motion.PeakG:0.0} G";
+            : $"{f.G:0.0} G    ↕ {f.Vertical * factor:0} {unit}    air {motion.Airtime:0.0} s";
+        _peak.Text = $"top {motion.PeakKmh / Analysis.UnityToKmh * factor:0.0} {unit}    {motion.PeakG:0.0} G";
     }
 }

@@ -207,12 +207,12 @@
           <StackPanel Margin="0,0,12,0">
             <TextBlock Classes="title" Text="Speed"/>
             <UniformGrid Columns="3" Margin="0,0,-8,0">
-              <Border Classes="card" Margin="0,0,8,8"><StackPanel>
+              <Border x:Name="KmhCard" Classes="card" Margin="0,0,8,8"><StackPanel>
                 <TextBlock Classes="note" Text="Speed (km/h)"/>
                 <TextBlock x:Name="Kmh" Classes="count" Text="–" TextWrapping="Wrap"/>
               </StackPanel></Border>
               <Border Classes="card" Margin="0,0,8,8"><StackPanel>
-                <TextBlock Classes="note" Text="Units per second"/>
+                <TextBlock x:Name="RawTitle" Classes="note" Text="Units per second"/>
                 <TextBlock x:Name="Raw" Classes="count" Text="–" TextWrapping="Wrap"/>
               </StackPanel></Border>
               <Border Classes="card" Margin="0,0,8,8"><StackPanel>
@@ -266,11 +266,11 @@
             </UniformGrid>
             <TextBlock x:Name="Xyz" Classes="note" Margin="0,0,0,8"/>
             <Border Classes="card"><StackPanel>
-              <TextBlock Classes="heading" Text="Speed (km/h)"/>
+              <TextBlock x:Name="SpeedTitle" Classes="heading" Text="Speed (km/h)"/>
               <local:GraphView x:Name="SpeedGraph" AutomationProperties.Name="Speed (km/h)"/>
             </StackPanel></Border>
             <Border Classes="card"><StackPanel>
-              <TextBlock Classes="heading" Text="Up and down (km/h)"/>
+              <TextBlock x:Name="VerticalTitle" Classes="heading" Text="Up and down (km/h)"/>
               <local:GraphView x:Name="VerticalGraph" AutomationProperties.Name="Up and down (km/h)"/>
             </StackPanel></Border>
             <Border Classes="card"><StackPanel>
@@ -361,6 +361,14 @@
                 <TextBox x:Name="Error" Width="220" HorizontalAlignment="Left" AutomationProperties.Name="Error when the difference reaches (%)"/>
                 <TextBlock Classes="heading" Margin="0,8,0,4" Text="Teleport: jump in units per second"/>
                 <TextBox x:Name="Teleport" Width="220" HorizontalAlignment="Left" AutomationProperties.Name="Teleport: jump in units per second"/>
+              </StackPanel>
+            </Border>
+            <Border Classes="card">
+              <StackPanel>
+                <TextBlock Classes="heading" Text="Speed units"/>
+                <TextBlock Classes="note" Margin="0,0,0,8" Text="Turn on one or both, then Save. Graphs use km/h when both are on."/>
+                <ToggleSwitch x:Name="KmhOn" OnContent="km/h" OffContent="km/h"/>
+                <ToggleSwitch x:Name="MsOn" OnContent="m/s" OffContent="m/s"/>
               </StackPanel>
             </Border>
             <Border Classes="card">
