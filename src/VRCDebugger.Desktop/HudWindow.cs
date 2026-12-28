@@ -1,6 +1,6 @@
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Media;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Media;
 using VRCDebugger.Logic;
 
 namespace VRCDebugger.Desktop;
@@ -22,7 +22,6 @@ public sealed class HudWindow : Window
         MinWidth = 200;
         MinHeight = 140;
         Topmost = true;
-        ThemeMode = ThemeMode.None;
         Background = new SolidColorBrush(Color.FromRgb(20, 20, 24));
         _unit.Text = "km/h";
         var panel = new StackPanel { Width = 320, Margin = new Thickness(10) };
@@ -31,7 +30,7 @@ public sealed class HudWindow : Window
         Content = new Viewbox { Child = panel };
     }
 
-    private static TextBlock Line(double size, Brush brush) => new()
+    private static TextBlock Line(double size, IBrush brush) => new()
     {
         Text = "–", FontSize = size, Foreground = brush, TextAlignment = TextAlignment.Center,
         FontFamily = new FontFamily("Segoe UI"),

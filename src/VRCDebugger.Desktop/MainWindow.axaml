@@ -1,0 +1,414 @@
+<Window x:Class="VRCDebugger.Desktop.MainWindow"
+        xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:VRCDebugger.Desktop"
+        Title="VRC Debugger" Icon="/app.ico" TransparencyLevelHint="Mica" TransparencyBackgroundFallback="{DynamicResource WindowFallback}" Width="960" Height="860" MinWidth="720" MinHeight="660"
+        WindowStartupLocation="CenterScreen" FontSize="14">
+  <Window.Styles>
+    <Style Selector="Window">
+      <Setter Property="Background" Value="Transparent"/>
+    </Style>
+    <Style Selector="Window.inactive">
+      <Setter Property="Background" Value="{DynamicResource WindowFallback}"/>
+    </Style>
+  </Window.Styles>
+  <Grid>
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="180"/>
+      <ColumnDefinition/>
+    </Grid.ColumnDefinitions>
+
+    <DockPanel Margin="4,8">
+      <TextBlock x:Name="Status" DockPanel.Dock="Bottom" Classes="note" Margin="12,8"/>
+      <ListBox x:Name="Nav" BorderThickness="0" Background="Transparent" SelectionChanged="OnNavigate"
+               AutomationProperties.Name="Pages">
+      <ListBoxItem AutomationProperties.Name="Avatar">
+        <StackPanel Orientation="Horizontal">
+          <TextBlock Classes="glyph" Text="&#xE77B;" Margin="0,0,12,0"/><TextBlock Text="Avatar"/>
+        </StackPanel>
+      </ListBoxItem>
+      <ListBoxItem AutomationProperties.Name="Speed">
+        <StackPanel Orientation="Horizontal">
+          <TextBlock Classes="glyph" Text="&#xEC4A;" Margin="0,0,12,0"/><TextBlock Text="Speed"/>
+        </StackPanel>
+      </ListBoxItem>
+      <ListBoxItem AutomationProperties.Name="Diagnostics">
+        <StackPanel Orientation="Horizontal">
+          <TextBlock Classes="glyph" Text="&#xE9D9;" Margin="0,0,12,0"/><TextBlock Text="Diagnostics"/>
+        </StackPanel>
+      </ListBoxItem>
+      <ListBoxItem AutomationProperties.Name="Settings">
+        <StackPanel Orientation="Horizontal">
+          <TextBlock Classes="glyph" Text="&#xE713;" Margin="0,0,12,0"/><TextBlock Text="Settings"/>
+        </StackPanel>
+      </ListBoxItem>
+      <ListBoxItem AutomationProperties.Name="About">
+        <StackPanel Orientation="Horizontal">
+          <TextBlock Classes="glyph" Text="&#xE946;" Margin="0,0,12,0"/><TextBlock Text="About"/>
+        </StackPanel>
+      </ListBoxItem>
+      </ListBox>
+    </DockPanel>
+
+    <DockPanel Grid.Column="1" Margin="24,16,24,16">
+      <Border x:Name="InfoBar" DockPanel.Dock="Bottom" CornerRadius="4" Padding="16,12" Margin="0,8,0,0"
+              BorderThickness="1" BorderBrush="{DynamicResource CardStroke}"
+              IsVisible="False" AutomationProperties.LiveSetting="Assertive">
+        <DockPanel>
+          <Button Classes="square" DockPanel.Dock="Right" VerticalAlignment="Center" Click="OnDismiss" AutomationProperties.Name="Dismiss"
+                  ToolTip.Tip="Dismiss"><TextBlock Classes="glyph" FontSize="12" Text="&#xE711;"/></Button>
+          <Button x:Name="RetryButton" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="0,0,8,0"
+                  Click="OnRetry" Content="Try again"/>
+          <TextBlock x:Name="InfoText" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,12,0"/>
+        </DockPanel>
+      </Border>
+
+      <!-- Freeze, scrub and record: shared by the Speed and Diagnostics pages -->
+      <Border x:Name="FreezeBar" DockPanel.Dock="Top" Classes="card" Padding="12,8">
+        <StackPanel>
+          <DockPanel>
+            <Button x:Name="FreezeButton" Click="OnFreeze" MinWidth="96" Content="Freeze"/>
+            <Button x:Name="RecordButton" DockPanel.Dock="Right" Click="OnRecord" Margin="8,0,0,0" Content="Record to CSV…"/>
+            <Button DockPanel.Dock="Right" Click="OnClear" Margin="8,0,0,0" Content="Clear"/>
+            <Button DockPanel.Dock="Right" Click="OnResetPeaks" Margin="8,0,0,0" Content="Reset peaks"/>
+            <Slider x:Name="Scrub" Margin="12,0" VerticalAlignment="Center" IsEnabled="False" SmallChange="1"
+                    LargeChange="10" IsSnapToTickEnabled="True" TickFrequency="1" ValueChanged="OnScrub"
+                    AutomationProperties.Name="Frame in the frozen recording"/>
+          </DockPanel>
+          <TextBlock x:Name="Inspect" Classes="note" Margin="0,4,0,0" IsVisible="False"/>
+        </StackPanel>
+      </Border>
+
+      <Grid>
+        <DockPanel x:Name="AvatarPage">
+          <StackPanel DockPanel.Dock="Top">
+            <TextBlock Classes="title" Text="Avatar"/>
+            <Border Classes="card">
+              <DockPanel>
+                <Button x:Name="CopyId" DockPanel.Dock="Right" VerticalAlignment="Center" Click="OnCopyId" Content="Copy ID"/>
+                <StackPanel>
+                  <TextBlock x:Name="AvatarName" Classes="small" TextWrapping="Wrap"/>
+                  <TextBlock x:Name="AvatarId" Classes="note"/>
+                </StackPanel>
+              </DockPanel>
+            </Border>
+            <UniformGrid Columns="4" Margin="0,0,-8,0">
+              <Border Classes="card" Margin="0,0,8,8"><StackPanel>
+                <TextBlock Classes="note" Text="Eye height"/>
+                <TextBlock x:Name="EyeHeight" Classes="small" Text="–" TextWrapping="Wrap"/>
+              </StackPanel></Border>
+              <Border Classes="card" Margin="0,0,8,8"><StackPanel>
+                <TextBlock Classes="note" Text="Scale factor"/>
+                <TextBlock x:Name="Scale" Classes="small" Text="–" TextWrapping="Wrap"/>
+              </StackPanel></Border>
+              <Border Classes="card" Margin="0,0,8,8"><StackPanel>
+                <TextBlock Classes="note" Text="Mode"/>
+                <TextBlock x:Name="Mode" Classes="small" Text="–" TextWrapping="Wrap"/>
+              </StackPanel></Border>
+              <Border Classes="card" Margin="0,0,8,8"><StackPanel>
+                <TextBlock Classes="note" Text="Tracking"/>
+                <TextBlock x:Name="Tracking" Classes="small" Text="–" TextWrapping="Wrap"/>
+              </StackPanel></Border>
+            </UniformGrid>
+            <UniformGrid Columns="4" Margin="0,0,-8,0">
+              <Border Classes="card" Margin="0,0,8,8"><StackPanel>
+                <TextBlock Classes="note" Text="Grounded"/>
+                <TextBlock x:Name="Grounded" Classes="small" Text="–" TextWrapping="Wrap"/>
+              </StackPanel></Border>
+              <Border Classes="card" Margin="0,0,8,8"><StackPanel>
+                <TextBlock Classes="note" Text="Seated / station"/>
+                <TextBlock x:Name="Seated" Classes="small" Text="–" TextWrapping="Wrap"/>
+              </StackPanel></Border>
+              <Border Classes="card" Margin="0,0,8,8"><StackPanel>
+                <TextBlock Classes="note" Text="Upright"/>
+                <TextBlock x:Name="Upright" Classes="small" Text="–" TextWrapping="Wrap"/>
+              </StackPanel></Border>
+              <Border Classes="card" Margin="0,0,8,8"><StackPanel>
+                <TextBlock Classes="note" Text="Parameters"/>
+                <TextBlock x:Name="Count" Classes="small" Text="–" TextWrapping="Wrap"/>
+              </StackPanel></Border>
+            </UniformGrid>
+            <DockPanel Margin="0,4,0,8">
+              <CheckBox x:Name="HideBuiltIn" DockPanel.Dock="Right" Margin="12,0,0,0" Content="Hide VRChat's own"
+                        Click="OnFilter"/>
+              <CheckBox x:Name="OnlyChanged" DockPanel.Dock="Right" Margin="12,0,0,0" Content="Only received"
+                        Click="OnFilter"/>
+              <TextBlock DockPanel.Dock="Left" Margin="0,0,8,0" VerticalAlignment="Center" Text="Filter"/>
+              <TextBox x:Name="Filter" TextChanged="OnFilter" AutomationProperties.Name="Filter parameters by name"/>
+            </DockPanel>
+            <DockPanel Margin="0,0,0,8">
+              <TextBlock DockPanel.Dock="Left" Margin="0,0,8,0" VerticalAlignment="Center" Text="Hide"/>
+              <TextBox x:Name="Hidden" TextChanged="OnHiddenChanged" LostFocus="OnHiddenDone"
+                       ToolTip.Tip="Names to leave out, separated by ; or , — for example VF_*; *Tracking*"
+                       AutomationProperties.Name="Parameters to hide, for example VF_ star"/>
+            </DockPanel>
+            <TextBlock x:Name="ListNote" Classes="note" Margin="0,0,0,4"/>
+          </StackPanel>
+          <Border x:Name="HistoryPanel" DockPanel.Dock="Bottom" Classes="card" Margin="0,8,0,0" IsVisible="False">
+            <StackPanel>
+              <DockPanel>
+                <Button Classes="square" DockPanel.Dock="Right" Click="OnCloseHistory" Margin="8,0,0,0" ToolTip.Tip="Close"
+                        AutomationProperties.Name="Close the graph"><TextBlock Classes="glyph" FontSize="12" Text="&#xE711;"/></Button>
+                <ToggleButton x:Name="PauseHistory" DockPanel.Dock="Right" Click="OnPauseHistory" Margin="8,0,0,0" Content="Pause"/>
+                <ComboBox x:Name="Range" DockPanel.Dock="Right" SelectedIndex="1" MinWidth="120" SelectionChanged="OnRange"
+                          AutomationProperties.Name="Time shown">
+                  <ComboBoxItem Content="20 seconds" Tag="20"/>
+                  <ComboBoxItem Content="1 minute" Tag="60"/>
+                  <ComboBoxItem Content="10 minutes" Tag="600"/>
+                  <ComboBoxItem Content="Everything" Tag="0"/>
+                </ComboBox>
+                <StackPanel VerticalAlignment="Center">
+                  <TextBlock x:Name="HistoryName" Classes="heading" Margin="0" TextTrimming="CharacterEllipsis"/>
+                  <TextBlock x:Name="HistoryStats" Classes="note" TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+              </DockPanel>
+              <local:GraphView x:Name="HistoryGraph" Height="140" Margin="0,8,0,0" AutomationProperties.Name="Parameter over time"/>
+              <TextBlock x:Name="HistoryText" Margin="0,8,0,0" TextWrapping="Wrap" IsVisible="False"/>
+            </StackPanel>
+          </Border>
+          <DockPanel>
+            <Grid DockPanel.Dock="Top" ColumnDefinitions="*,110,60,70,85,80" Margin="12,0,12,4">
+              <TextBlock Grid.Column="0" Classes="note" Text="Parameter"/>
+              <TextBlock Grid.Column="1" Classes="note" Text="Value"/>
+              <TextBlock Grid.Column="2" Classes="note" Text="Type"/>
+              <TextBlock Grid.Column="3" Classes="note" Text="From"/>
+              <TextBlock Grid.Column="4" Classes="note" Text="Changes"/>
+              <TextBlock Grid.Column="5" Classes="note" Text="Writable"/>
+            </Grid>
+            <ListBox x:Name="Parameters" SelectionChanged="OnSelectParameter" AutomationProperties.Name="Parameters">
+              <ListBox.ContextMenu>
+                <ContextMenu>
+                  <MenuItem Header="Hide this parameter" Click="OnHideSelected"/>
+                </ContextMenu>
+              </ListBox.ContextMenu>
+              <ListBox.ItemTemplate>
+                <DataTemplate>
+                  <Grid ColumnDefinitions="*,110,60,70,85,80">
+                    <TextBlock Grid.Column="0" Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Grid.Column="1" Text="{Binding Value}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Grid.Column="2" Text="{Binding Type}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Grid.Column="3" Text="{Binding Kind}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Grid.Column="4" Text="{Binding Changes}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Grid.Column="5" Text="{Binding Writable}" TextTrimming="CharacterEllipsis"/>
+                  </Grid>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </DockPanel>
+        </DockPanel>
+
+        <ScrollViewer x:Name="SpeedPage" VerticalScrollBarVisibility="Auto" Focusable="False">
+          <StackPanel Margin="0,0,12,0">
+            <TextBlock Classes="title" Text="Speed"/>
+            <UniformGrid Columns="3" Margin="0,0,-8,0">
+              <Border Classes="card" Margin="0,0,8,8"><StackPanel>
+                <TextBlock Classes="note" Text="Speed (km/h)"/>
+                <TextBlock x:Name="Kmh" Classes="count" Text="–" TextWrapping="Wrap"/>
+              </StackPanel></Border>
+              <Border Classes="card" Margin="0,0,8,8"><StackPanel>
+                <TextBlock Classes="note" Text="Units per second"/>
+                <TextBlock x:Name="Raw" Classes="count" Text="–" TextWrapping="Wrap"/>
+              </StackPanel></Border>
+              <Border Classes="card" Margin="0,0,8,8"><StackPanel>
+                <TextBlock Classes="note" Text="G-force (estimated)"/>
+                <TextBlock x:Name="GNow" Classes="count" Text="–" TextWrapping="Wrap"/>
+              </StackPanel></Border>
+            </UniformGrid>
+            <UniformGrid Columns="5" Margin="0,0,-8,0">
+              <Border Classes="card" Margin="0,0,8,8"><StackPanel>
+                <TextBlock Classes="note" Text="Peak speed"/>
+                <TextBlock x:Name="PeakSpeed" Classes="small" Text="–" TextWrapping="Wrap"/>
+              </StackPanel></Border>
+              <Border Classes="card" Margin="0,0,8,8"><StackPanel>
+                <TextBlock Classes="note" Text="Peak G"/>
+                <TextBlock x:Name="PeakG" Classes="small" Text="–" TextWrapping="Wrap"/>
+              </StackPanel></Border>
+              <Border Classes="card" Margin="0,0,8,8"><StackPanel>
+                <TextBlock Classes="note" Text="Peak across"/>
+                <TextBlock x:Name="PeakAcross" Classes="small" Text="–" TextWrapping="Wrap"/>
+              </StackPanel></Border>
+              <Border Classes="card" Margin="0,0,8,8"><StackPanel>
+                <TextBlock Classes="note" Text="Peak climb"/>
+                <TextBlock x:Name="PeakClimb" Classes="small" Text="–" TextWrapping="Wrap"/>
+              </StackPanel></Border>
+              <Border Classes="card" Margin="0,0,8,8"><StackPanel>
+                <TextBlock Classes="note" Text="Peak fall"/>
+                <TextBlock x:Name="PeakFall" Classes="small" Text="–" TextWrapping="Wrap"/>
+              </StackPanel></Border>
+            </UniformGrid>
+            <UniformGrid Columns="5" Margin="0,0,-8,0">
+              <Border Classes="card" Margin="0,0,8,8"><StackPanel>
+                <TextBlock Classes="note" Text="Across now"/>
+                <TextBlock x:Name="Across" Classes="small" Text="–" TextWrapping="Wrap"/>
+              </StackPanel></Border>
+              <Border Classes="card" Margin="0,0,8,8"><StackPanel>
+                <TextBlock Classes="note" Text="Up / down now"/>
+                <TextBlock x:Name="UpDown" Classes="small" Text="–" TextWrapping="Wrap"/>
+              </StackPanel></Border>
+              <Border Classes="card" Margin="0,0,8,8"><StackPanel>
+                <TextBlock Classes="note" Text="Turn rate"/>
+                <TextBlock x:Name="Turn" Classes="small" Text="–" TextWrapping="Wrap"/>
+              </StackPanel></Border>
+              <Border Classes="card" Margin="0,0,8,8"><StackPanel>
+                <TextBlock Classes="note" Text="Airtime"/>
+                <TextBlock x:Name="Air" Classes="small" Text="–" TextWrapping="Wrap"/>
+              </StackPanel></Border>
+              <Border Classes="card" Margin="0,0,8,8"><StackPanel>
+                <TextBlock Classes="note" Text="Longest airtime"/>
+                <TextBlock x:Name="LongestAir" Classes="small" Text="–" TextWrapping="Wrap"/>
+              </StackPanel></Border>
+            </UniformGrid>
+            <TextBlock x:Name="Xyz" Classes="note" Margin="0,0,0,8"/>
+            <Border Classes="card"><StackPanel>
+              <TextBlock Classes="heading" Text="Speed (km/h)"/>
+              <local:GraphView x:Name="SpeedGraph" AutomationProperties.Name="Speed (km/h)"/>
+            </StackPanel></Border>
+            <Border Classes="card"><StackPanel>
+              <TextBlock Classes="heading" Text="Up and down (km/h)"/>
+              <local:GraphView x:Name="VerticalGraph" AutomationProperties.Name="Up and down (km/h)"/>
+            </StackPanel></Border>
+            <Border Classes="card"><StackPanel>
+              <TextBlock Classes="heading" Text="G-force: smoothed, and raw (thin)"/>
+              <local:GraphView x:Name="GGraph" AutomationProperties.Name="G-force: smoothed, and raw (thin)"/>
+            </StackPanel></Border>
+          </StackPanel>
+        </ScrollViewer>
+
+        <ScrollViewer x:Name="DiagnosticsPage" VerticalScrollBarVisibility="Auto" Focusable="False">
+          <StackPanel Margin="0,0,12,0">
+            <TextBlock Classes="title" Text="Diagnostics"/>
+            <UniformGrid Columns="3" Margin="0,0,-8,0">
+              <Border Classes="card" Margin="0,0,8,8"><StackPanel>
+                <TextBlock Classes="note" Text="Frame check"/>
+                <TextBlock x:Name="FrameBadge" Classes="small" Text="–" TextWrapping="Wrap"/>
+              </StackPanel></Border>
+              <Border Classes="card" Margin="0,0,8,8"><StackPanel>
+                <TextBlock Classes="note" Text="G check"/>
+                <TextBlock x:Name="GBadge" Classes="small" Text="–" TextWrapping="Wrap"/>
+              </StackPanel></Border>
+              <Border Classes="card" Margin="0,0,8,8"><StackPanel>
+                <TextBlock Classes="note" Text="Turning"/>
+                <TextBlock x:Name="CurveBadge" Classes="small" Text="–" TextWrapping="Wrap"/>
+              </StackPanel></Border>
+            </UniformGrid>
+            <UniformGrid Columns="5" Margin="0,0,-8,0">
+              <Border Classes="card" Margin="0,0,8,8"><StackPanel>
+                <TextBlock Classes="note" Text="Magnitude reported"/>
+                <TextBlock x:Name="Reported" Classes="small" Text="–" TextWrapping="Wrap"/>
+              </StackPanel></Border>
+              <Border Classes="card" Margin="0,0,8,8"><StackPanel>
+                <TextBlock Classes="note" Text="From X, Y, Z"/>
+                <TextBlock x:Name="Calculated" Classes="small" Text="–" TextWrapping="Wrap"/>
+              </StackPanel></Border>
+              <Border Classes="card" Margin="0,0,8,8"><StackPanel>
+                <TextBlock Classes="note" Text="Difference"/>
+                <TextBlock x:Name="Delta" Classes="small" Text="–" TextWrapping="Wrap"/>
+              </StackPanel></Border>
+              <Border Classes="card" Margin="0,0,8,8"><StackPanel>
+                <TextBlock Classes="note" Text="Difference %"/>
+                <TextBlock x:Name="DeltaPct" Classes="small" Text="–" TextWrapping="Wrap"/>
+              </StackPanel></Border>
+              <Border Classes="card" Margin="0,0,8,8"><StackPanel>
+                <TextBlock Classes="note" Text="Trend"/>
+                <TextBlock x:Name="Trend" Classes="small" Text="–" TextWrapping="Wrap"/>
+              </StackPanel></Border>
+            </UniformGrid>
+            <Border Classes="card">
+              <StackPanel>
+                <TextBlock Classes="heading" Text="Engine-limit proximity (ELPE)"/>
+                <TextBlock x:Name="Score" Classes="small" Text="–"/>
+                <TextBlock x:Name="ScoreParts" Classes="note"/>
+              </StackPanel>
+            </Border>
+            <Border Classes="card"><StackPanel>
+              <TextBlock Classes="heading" Text="Difference between reported and calculated (%)"/>
+              <local:GraphView x:Name="DeltaGraph" AutomationProperties.Name="Difference between reported and calculated (%)"/>
+            </StackPanel></Border>
+            <Border Classes="card"><StackPanel>
+              <TextBlock Classes="heading" Text="Engine-limit proximity (0 to 1)"/>
+              <local:GraphView x:Name="ElpeGraph" AutomationProperties.Name="Engine-limit proximity (0 to 1)"/>
+            </StackPanel></Border>
+            <Border Classes="card"><StackPanel>
+              <TextBlock Classes="heading" Text="Curvature of travel"/>
+              <local:GraphView x:Name="CurveGraph" AutomationProperties.Name="Curvature of travel"/>
+            </StackPanel></Border>
+          </StackPanel>
+        </ScrollViewer>
+
+        <ScrollViewer x:Name="SettingsPage" VerticalScrollBarVisibility="Auto" Focusable="False">
+          <StackPanel MaxWidth="720" Margin="0,0,12,0">
+            <TextBlock Classes="title" Text="Settings"/>
+            <Border Classes="card">
+              <StackPanel>
+                <TextBlock Classes="note"
+                           Text="The debugger only listens. VRChat sends to port 9001; use 9006 (the default) when an OSC router such as VRCRouter forwards to it."/>
+                <TextBlock Classes="heading" Margin="0,8,0,4" Text="Listen on address"/>
+                <TextBox x:Name="Address" Width="220" HorizontalAlignment="Left" AutomationProperties.Name="Listen on address"/>
+                <TextBlock Classes="heading" Margin="0,8,0,4" Text="Port"/>
+                <TextBox x:Name="Port" Width="220" HorizontalAlignment="Left" AutomationProperties.Name="Port"/>
+                <TextBlock Classes="heading" Margin="0,8,0,4" Text="Seconds of history"/>
+                <TextBlock Classes="note" Margin="0,0,0,8" Text="5 to 300."/>
+                <TextBox x:Name="Seconds" Width="220" HorizontalAlignment="Left" AutomationProperties.Name="Seconds of history"/>
+                <TextBlock Classes="heading" Margin="0,8,0,4" Text="Warn when the difference reaches (%)"/>
+                <TextBox x:Name="Warn" Width="220" HorizontalAlignment="Left" AutomationProperties.Name="Warn when the difference reaches (%)"/>
+                <TextBlock Classes="heading" Margin="0,8,0,4" Text="Error when the difference reaches (%)"/>
+                <TextBox x:Name="Error" Width="220" HorizontalAlignment="Left" AutomationProperties.Name="Error when the difference reaches (%)"/>
+                <TextBlock Classes="heading" Margin="0,8,0,4" Text="Teleport: jump in units per second"/>
+                <TextBox x:Name="Teleport" Width="220" HorizontalAlignment="Left" AutomationProperties.Name="Teleport: jump in units per second"/>
+              </StackPanel>
+            </Border>
+            <Border Classes="card">
+              <StackPanel>
+                <TextBlock Classes="heading" Text="Live HUD in VR"/>
+                <TextBlock Classes="note" Margin="0,0,0,8"
+                           Text="A small window with speed, G and more, updated live. Pin it in XSOverlay or OVR Toolkit as a window overlay."/>
+                <Button HorizontalAlignment="Left" Click="OnShowHud" Content="Open the HUD window"/>
+              </StackPanel>
+            </Border>
+            <Border Classes="card">
+              <StackPanel>
+                <TextBlock Classes="heading" Text="Pop-ups in VR"/>
+                <TextBlock Classes="note" Margin="0,0,0,8" Text="The overlay program has to be running."/>
+                <CheckBox x:Name="XsOn" Content="XSOverlay"/>
+                <CheckBox x:Name="OvrOn" Content="OVR Toolkit"/>
+                <CheckBox x:Name="OvrWrist" Margin="28,0,0,0" IsEnabled="{Binding IsChecked, ElementName=OvrOn}"
+                          Content="Records and warnings also on the wrist (stay until closed)"/>
+                <CheckBox x:Name="Peaks" Margin="0,8,0,0" Content="New top speed"/>
+                <CheckBox x:Name="Anomalies" Content="Teleports, out-of-physics readings and G spikes"/>
+                <TextBlock Margin="0,8,0,4" Text="Speed every … seconds while moving (0 = off)"/>
+                <TextBox x:Name="SpeedEvery" Width="220" HorizontalAlignment="Left" AutomationProperties.Name="Seconds between speed pop-ups"/>
+                <Button HorizontalAlignment="Left" Margin="0,8,0,0" Click="OnTestOverlay" Content="Send a test pop-up"/>
+              </StackPanel>
+            </Border>
+            <Button HorizontalAlignment="Left" MinWidth="120" Classes="accent" Click="OnSave" Content="Save"/>
+          </StackPanel>
+        </ScrollViewer>
+
+        <ScrollViewer x:Name="AboutPage" VerticalScrollBarVisibility="Auto" Focusable="False">
+          <StackPanel MaxWidth="720" Margin="0,0,12,0">
+            <TextBlock Classes="title" Text="About"/>
+            <Border Classes="card">
+              <StackPanel>
+                <TextBlock x:Name="VersionText" Classes="heading"/>
+                <TextBlock Classes="heading" Text="Made by Loki &#x394;&#x2207;&#x2206; (LokiAnomaly)"/>
+                <TextBlock Classes="note" Text="Copyright © 2026 LokiAnomaly. Open source under GPL-3.0-or-later, without any warranty. Not affiliated with VRChat."/>
+              </StackPanel>
+            </Border>
+            <Border Classes="card">
+              <StackPanel>
+                <TextBlock Classes="heading" Text="About the numbers"/>
+                <TextBlock Classes="note" Text="Speeds assume one Unity unit is one metre. VRChat's velocity is relative to the way you face, so turning changes X and Z. G-force is estimated from how fast the speed changes, and the engine-limit score is a heuristic, not something VRChat reports."/>
+              </StackPanel>
+            </Border>
+            <Border Classes="card">
+              <StackPanel>
+                <TextBlock Classes="heading" Text="Settings file"/>
+                <TextBlock x:Name="DataPath" Classes="note"/>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </ScrollViewer>
+      </Grid>
+    </DockPanel>
+  </Grid>
+</Window>

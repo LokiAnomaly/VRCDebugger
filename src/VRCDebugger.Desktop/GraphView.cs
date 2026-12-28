@@ -1,14 +1,15 @@
 using System.Globalization;
-using System.Windows;
-using System.Windows.Media;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Media;
 
 namespace VRCDebugger.Desktop;
 
 /// <summary>One line of a graph. Points are (seconds relative to now, value), oldest first.</summary>
-public sealed record GraphSeries(IReadOnlyList<(double T, double V)> Points, Brush Brush, double Thickness = 1.8);
+public sealed record GraphSeries(IReadOnlyList<(double T, double V)> Points, IBrush Brush, double Thickness = 1.8);
 
 /// <summary>A small line graph drawn directly, so that no charting library is needed.</summary>
-public sealed class GraphView : FrameworkElement
+public sealed class GraphView : Control
 {
     private IReadOnlyList<GraphSeries> _series = [];
     private double[] _guides = [];
@@ -32,13 +33,13 @@ public sealed class GraphView : FrameworkElement
         InvalidateVisual();
     }
 
-    protected override void OnRender(DrawingContext dc)
+    public override void Render(DrawingContext dc)
     {
-        double width = ActualWidth, height = ActualHeight;
+        double width = Bounds.Width, height = Bounds.Height;
         if (width < 60 || height < 30) return;
-        var text = (Brush)(TryFindResource("TextFillColorSecondaryBrush") ?? Brushes.Gray);
+        var text = Brushes.Gray;
         var grid = new SolidColorBrush(Color.FromArgb(60, 128, 128, 128));
-        var guidePen = new Pen(new SolidColorBrush(Color.FromArgb(170, 231, 76, 60)), 1) { DashStyle = DashStyles.Dash };
+        var guidePen = new Pen(new SolidColorBrush(Color.FromArgb(170, 231, 76, 60)), 1, DashStyle.Dash);
 
         double low = double.MaxValue, high = double.MinValue;
         foreach (var s in _series)
@@ -64,7 +65,7 @@ public sealed class GraphView : FrameworkElement
         var now = Label("now", text);
         dc.DrawText(now, new Point(area.Right - now.Width, area.Bottom + 1));
 
-        dc.PushClip(new RectangleGeometry(new Rect(area.Left, 0, area.Width, height)));
+        var clip = dc.PushClip(new Rect(area.Left, 0, area.Width, height));
         foreach (var guide in _guides)
             if (guide >= low && guide <= high)
                 dc.DrawLine(guidePen, new Point(area.Left, Y(guide)), new Point(area.Right, Y(guide)));
@@ -76,21 +77,26 @@ public sealed class GraphView : FrameworkElement
                 var open = false;
                 foreach (var (t, v) in s.Points)
                 {
-                    if (!double.IsFinite(v)) { open = false; continue; }
+                    if (!double.IsFinite(v))
+                    {
+                        if (open) path.EndFigure(false);
+                        open = false;
+                        continue;
+                    }
                     var point = new Point(X(t), Y(Math.Clamp(v, low, high)));
-                    if (open) path.LineTo(point, true, true);
-                    else path.BeginFigure(point, false, false);
+                    if (open) path.LineTo(point);
+                    else path.BeginFigure(point, false);
                     open = true;
                 }
+                if (open) path.EndFigure(false);
             }
-            geometry.Freeze();
-            dc.DrawGeometry(null, new Pen(s.Brush, s.Thickness) { LineJoin = PenLineJoin.Round }, geometry);
+            dc.DrawGeometry(null, new Pen(s.Brush, s.Thickness, lineJoin: PenLineJoin.Round), geometry);
         }
         if (_cursor is { } c)
-            dc.DrawLine(new Pen(text, 1) { DashStyle = DashStyles.Dot }, new Point(X(c), area.Top), new Point(X(c), area.Bottom));
-        dc.Pop();
+            dc.DrawLine(new Pen(text, 1, DashStyle.Dot), new Point(X(c), area.Top), new Point(X(c), area.Bottom));
+        clip.Dispose();
     }
 
-    private FormattedText Label(string value, Brush brush) => new(value, CultureInfo.CurrentCulture,
-        FlowDirection.LeftToRight, new Typeface("Segoe UI"), 11, brush, VisualTreeHelper.GetDpi(this).PixelsPerDip);
+    private static FormattedText Label(string value, IBrush brush) => new(value, CultureInfo.CurrentCulture,
+        FlowDirection.LeftToRight, new Typeface("Segoe UI"), 11, brush);
 }

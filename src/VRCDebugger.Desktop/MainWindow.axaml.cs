@@ -2,21 +2,24 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.IO;
 using System.Text.Json;
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Data;
-using System.Windows.Media;
-using System.Windows.Threading;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Controls.Primitives;
+using Avalonia.Input.Platform;
+using Avalonia.Interactivity;
+using Avalonia.Media;
+using Avalonia.Platform.Storage;
+using Avalonia.Threading;
 using VRCDebugger.Logic;
 using VRCDebugger.Net;
 using VRCDebugger.Storage;
-using Microsoft.Win32;
 
 namespace VRCDebugger.Desktop;
 
 public partial class MainWindow : Window
 {
-    private static readonly Brush SpeedBrush = Frozen(0, 153, 204), VerticalBrush = Frozen(39, 174, 96),
+    private static readonly IBrush SpeedBrush = Frozen(0, 153, 204), VerticalBrush = Frozen(39, 174, 96),
         GBrush = Frozen(230, 126, 0), GRawBrush = Frozen(230, 126, 0, 110), DeltaBrush = Frozen(155, 89, 182),
         ElpeBrush = Frozen(231, 76, 60), CurveBrush = Frozen(22, 160, 133);
 
@@ -24,7 +27,7 @@ public partial class MainWindow : Window
     private readonly JsonFileStore<DebuggerConfig> _store;
     private readonly DebugSession _session;
     private readonly ObservableCollection<ParameterRow> _rows = new();
-    private readonly ICollectionView _view;
+    private readonly ObservableCollection<ParameterRow> _shown = new();
     private long _listVersion = -1, _drawnVersion = -1;
     private int _ticks;
     private IReadOnlyList<MotionFrame>? _frozen;
@@ -55,11 +58,10 @@ public partial class MainWindow : Window
         }
         _session = new DebugSession(config);
         _session.Motion.FrameAdded += f => Notify(_alerts.ForFrame(_session.Config, f, _session.Motion.PeakKmh));
-        _view = CollectionViewSource.GetDefaultView(_rows);
-        _view.Filter = Matches;
         _savedHidden = config.HiddenParameters ?? "";
-        _view.SortDescriptions.Add(new SortDescription(nameof(ParameterRow.Name), ListSortDirection.Ascending));
-        Parameters.ItemsSource = _view;
+        Parameters.ItemsSource = _shown;
+        Activated += (_, _) => Classes.Set("inactive", false);
+        Deactivated += (_, _) => Classes.Set("inactive", true);
         Hidden.Text = _savedHidden;
         _hidden = new NamePatterns(_savedHidden);
         FillSettings(config);
@@ -107,20 +109,28 @@ public partial class MainWindow : Window
         _hud.UpdateLayout();
         Nav.SelectedIndex = 0;
         Tick();
-        Parameters.SelectedItem = _rows.FirstOrDefault();
+        Parameters.SelectedItem = _shown.FirstOrDefault();
         UpdateLayout();
-        if (HistoryPanel.Visibility != Visibility.Visible) failed = true;
+        if (!HistoryPanel.IsVisible) failed = true;
         Nav.SelectedIndex = 1;
         OnFreeze(this, new RoutedEventArgs());
         UpdateLayout();
-        Application.Current.Shutdown(failed ? 1 : 0);
+        var lifetime = (IClassicDesktopStyleApplicationLifetime)Application.Current!.ApplicationLifetime!;
+        Dispatcher.UIThread.Post(() => lifetime.Shutdown(failed ? 1 : 0));
     }
 
-    private static Brush Frozen(byte r, byte g, byte b, byte a = 255)
+    private static IBrush Frozen(byte r, byte g, byte b, byte a = 255) =>
+        new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Color.FromArgb(a, r, g, b));
+
+    /// <summary>Makes the visible list match the filters, in name order, without losing the selection.</summary>
+    private void RefreshList()
     {
-        var brush = new SolidColorBrush(Color.FromArgb(a, r, g, b));
-        brush.Freeze();
-        return brush;
+        var wanted = _rows.Where(Matches).OrderBy(r => r.Name, StringComparer.CurrentCulture).ToList();
+        var keep = wanted.ToHashSet();
+        for (var i = _shown.Count - 1; i >= 0; i--)
+            if (!keep.Contains(_shown[i])) _shown.RemoveAt(i);
+        for (var i = 0; i < wanted.Count; i++)
+            if (i >= _shown.Count || _shown[i] != wanted[i]) _shown.Insert(i, wanted[i]);
     }
 
     // ---- refreshing ----
@@ -161,13 +171,14 @@ public partial class MainWindow : Window
             _listVersion = table.ListVersion;
             _rows.Clear();
             foreach (var p in table.All) _rows.Add(new ParameterRow(p));
-            Parameters.SelectedItem = _rows.FirstOrDefault(r => r.Name == _graphed);
+            RefreshList();
+            Parameters.SelectedItem = _shown.FirstOrDefault(r => r.Name == _graphed);
         }
         else if (_ticks % 4 == 0)
         {
             var hidden = OnlyChanged.IsChecked == true && _rows.Any(r => r.Changes == 0 && r.Parameter.Changes > 0);
             foreach (var row in _rows) row.Update();
-            if (hidden) _view.Refresh();
+            if (hidden) RefreshList();
         }
 
         if (_graphed != null && _paused == null && _ticks % 3 == 0) ShowHistory();
@@ -191,32 +202,37 @@ public partial class MainWindow : Window
             + "Click a parameter to see how it changed over time; right-click to hide it.";
     }
 
-    private bool Matches(object item)
+    private bool Matches(ParameterRow row)
     {
-        var row = (ParameterRow)item;
         return !_hidden.Matches(row.Name)
             && (HideBuiltIn.IsChecked != true || !row.Parameter.BuiltIn)
             && (OnlyChanged.IsChecked != true || row.Changes > 0)
-            && row.Name.Contains(Filter.Text.Trim(), StringComparison.OrdinalIgnoreCase);
+            && row.Name.Contains((Filter.Text ?? "").Trim(), StringComparison.OrdinalIgnoreCase);
     }
 
-    private void OnFilter(object sender, RoutedEventArgs e) => _view?.Refresh();
+    private void OnFilter(object? sender, RoutedEventArgs e)
+    {
+        if (_session != null) RefreshList();
+    }
 
-    private void OnHidden(object sender, TextChangedEventArgs e)
+    private void OnHiddenChanged(object? sender, TextChangedEventArgs e) => ApplyHidden();
+
+    private void ApplyHidden()
     {
         if (_session == null) return;
-        _session.Config.HiddenParameters = Hidden.Text;
-        _hidden = new NamePatterns(Hidden.Text);
-        _view.Refresh();
+        _session.Config.HiddenParameters = Hidden.Text ?? "";
+        _hidden = new NamePatterns(Hidden.Text ?? "");
+        RefreshList();
     }
 
-    private void OnHiddenDone(object sender, RoutedEventArgs e) => SaveHidden();
+    private void OnHiddenDone(object? sender, RoutedEventArgs e) => SaveHidden();
 
-    private void OnHideSelected(object sender, RoutedEventArgs e)
+    private void OnHideSelected(object? sender, RoutedEventArgs e)
     {
         if (Parameters.SelectedItem is not ParameterRow row) return;
         if (row.Name == _graphed) OnCloseHistory(sender, e);
-        Hidden.Text = NamePatterns.Add(Hidden.Text, row.Name);
+        Hidden.Text = NamePatterns.Add(Hidden.Text ?? "", row.Name);
+        ApplyHidden(); // TextChanged arrives later
         SaveHidden();
     }
 
@@ -226,7 +242,7 @@ public partial class MainWindow : Window
         try
         {
             _store.Save(_session.Config);
-            _savedHidden = Hidden.Text;
+            _savedHidden = Hidden.Text ?? "";
         }
         catch (Exception x) when (x is IOException or UnauthorizedAccessException)
         {
@@ -234,38 +250,34 @@ public partial class MainWindow : Window
         }
     }
 
-    /// <summary>The name column takes the room the other columns leave; VRCFury names are long.</summary>
-    private void OnListSize(object sender, SizeChangedEventArgs e) =>
-        NameColumn.Width = Math.Max(250, e.NewSize.Width - 440);
-
-    private void OnCopyId(object sender, RoutedEventArgs e)
+    private async void OnCopyId(object? sender, RoutedEventArgs e)
     {
-        try { Clipboard.SetText(_session.Parameters.AvatarId ?? ""); }
+        try { await Clipboard!.SetTextAsync(_session.Parameters.AvatarId ?? ""); }
         catch (System.Runtime.InteropServices.COMException) { ShowError("The clipboard is busy. Try again.", retry: false); }
     }
 
     // ---- one parameter over time ----
 
-    private void OnSelectParameter(object sender, SelectionChangedEventArgs e)
+    private void OnSelectParameter(object? sender, SelectionChangedEventArgs e)
     {
         // The list also loses its selection by filtering; the graph stays until it is closed.
         if (Parameters.SelectedItem is not ParameterRow row || row.Name == _graphed) return;
         _graphed = row.Name;
         _paused = null;
         PauseHistory.IsChecked = false;
-        HistoryPanel.Visibility = Visibility.Visible;
+        HistoryPanel.IsVisible = true;
         ShowHistory();
     }
 
-    private void OnCloseHistory(object sender, RoutedEventArgs e)
+    private void OnCloseHistory(object? sender, RoutedEventArgs e)
     {
         _graphed = null;
         _paused = null;
         Parameters.SelectedItem = null;
-        HistoryPanel.Visibility = Visibility.Collapsed;
+        HistoryPanel.IsVisible = false;
     }
 
-    private void OnPauseHistory(object sender, RoutedEventArgs e)
+    private void OnPauseHistory(object? sender, RoutedEventArgs e)
     {
         _paused = PauseHistory.IsChecked == true
             ? (_session.Parameters.Find(_graphed!)?.History.ToArray() ?? [], _session.Now)
@@ -273,7 +285,7 @@ public partial class MainWindow : Window
         ShowHistory();
     }
 
-    private void OnRange(object sender, SelectionChangedEventArgs e)
+    private void OnRange(object? sender, SelectionChangedEventArgs e)
     {
         if (_session != null && _graphed != null) ShowHistory();
     }
@@ -285,13 +297,13 @@ public partial class MainWindow : Window
         var now = _paused?.Now ?? _session.Now;
         HistoryName.Text = _graphed;
 
-        var seconds = double.Parse((string)((ComboBoxItem)Range.SelectedItem).Tag);
+        var seconds = double.Parse((string)((ComboBoxItem)Range.SelectedItem!).Tag!);
         if (seconds == 0) seconds = samples.Count == 0 ? 20 : Math.Max(1, now - samples.First().Time);
 
         // Text values cannot be drawn, so list the latest ones.
         var isText = samples.Count > 0 && samples.Last().Text != null;
-        HistoryGraph.Visibility = isText ? Visibility.Collapsed : Visibility.Visible;
-        HistoryText.Visibility = isText ? Visibility.Visible : Visibility.Collapsed;
+        HistoryGraph.IsVisible = !isText;
+        HistoryText.IsVisible = isText;
         if (isText)
         {
             HistoryStats.Text = "Text value: latest changes";
@@ -354,14 +366,14 @@ public partial class MainWindow : Window
 
         var config = _session.Config;
         FrameBadge.Text = f == null ? "–" : Words(f.Class.ToString());
-        FrameBadge.Foreground = Severity(f?.Class switch
+        Paint(FrameBadge, f?.Class switch
         {
             null => -1, FrameClass.Ok => 0, FrameClass.Warn => 1, _ => 2,
         });
         GBadge.Text = f == null ? "–" : Words(f.GClass.ToString());
-        GBadge.Foreground = Severity(f == null ? -1 : (int)f.GClass);
+        Paint(GBadge, f == null ? -1 : (int)f.GClass);
         CurveBadge.Text = f == null ? "–" : Words(f.CurveClass.ToString());
-        CurveBadge.Foreground = Severity(f?.CurveClass switch
+        Paint(CurveBadge, f?.CurveClass switch
         {
             null => -1, CurveClass.StraightOrGentle => 0, CurveClass.ModerateTurn or CurveClass.AggressiveTurn => 1, _ => 2,
         });
@@ -397,7 +409,7 @@ public partial class MainWindow : Window
         frames.Count == 0 ? null : Math.Min(0, frames.Min(f => f.Vertical) * Analysis.UnityToKmh * 1.08);
 
     private void Graph(GraphView graph, IReadOnlyList<MotionFrame> frames, double end, double? cursor, double[]? guides,
-        double? min, double? max, params (Func<MotionFrame, double> Value, Brush Brush, double Thickness)[] lines) =>
+        double? min, double? max, params (Func<MotionFrame, double> Value, IBrush Brush, double Thickness)[] lines) =>
         graph.Show(lines.Select(l => new GraphSeries(
                 frames.Select(f => (f.Time - end, l.Value(f))).ToArray(), l.Brush, l.Thickness)).ToArray(),
             _session.Config.HistorySeconds, guides, min, max, cursor);
@@ -405,17 +417,15 @@ public partial class MainWindow : Window
     private static string Words(string name) =>
         string.Concat(name.Select((c, i) => i > 0 && char.IsUpper(c) ? " " + char.ToLower(c) : c.ToString()));
 
-    private Brush Severity(int level) => level switch
+    private void Paint(TextBlock badge, int level)
     {
-        0 => VerticalBrush,
-        1 => GBrush,
-        2 => ElpeBrush,
-        _ => (Brush)FindResource("TextFillColorPrimaryBrush"),
-    };
+        if (level < 0) badge.ClearValue(TextBlock.ForegroundProperty);
+        else badge.Foreground = level switch { 0 => VerticalBrush, 1 => GBrush, _ => ElpeBrush };
+    }
 
     // ---- freeze, record, clear ----
 
-    private void OnFreeze(object sender, RoutedEventArgs e)
+    private void OnFreeze(object? sender, RoutedEventArgs e)
     {
         if (_frozen == null)
         {
@@ -427,7 +437,7 @@ public partial class MainWindow : Window
             _frozen = frames;
             FreezeButton.Content = "Resume";
             Scrub.IsEnabled = true;
-            Inspect.Visibility = Visibility.Visible;
+            Inspect.IsVisible = true;
             ShowInspect();
             ShowMotion();
         }
@@ -439,11 +449,11 @@ public partial class MainWindow : Window
         _frozen = null;
         FreezeButton.Content = "Freeze";
         Scrub.IsEnabled = false;
-        Inspect.Visibility = Visibility.Collapsed;
+        Inspect.IsVisible = false;
         _drawnVersion = -1;
     }
 
-    private void OnScrub(object sender, RoutedPropertyChangedEventArgs<double> e)
+    private void OnScrub(object? sender, RangeBaseValueChangedEventArgs e)
     {
         if (_frozen == null) return;
         ShowInspect();
@@ -457,16 +467,17 @@ public partial class MainWindow : Window
                        (_frozen[i].Held ? " (no change from VRChat)" : "") + ". Use the arrow keys to step.";
     }
 
-    private void OnRecord(object sender, RoutedEventArgs e)
+    private async void OnRecord(object? sender, RoutedEventArgs e)
     {
         if (_recorder != null) { StopRecording(); return; }
-        var dialog = new SaveFileDialog
+        var picked = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
-            Filter = "CSV files (*.csv)|*.csv",
-            FileName = $"vrc-motion-{DateTime.Now:yyyyMMdd-HHmmss}.csv",
-        };
-        if (dialog.ShowDialog(this) != true) return;
-        try { _recorder = new CsvRecorder(dialog.FileName); }
+            SuggestedFileName = $"vrc-motion-{DateTime.Now:yyyyMMdd-HHmmss}.csv",
+            DefaultExtension = "csv",
+            FileTypeChoices = [new FilePickerFileType("CSV files") { Patterns = ["*.csv"] }],
+        });
+        if (picked?.TryGetLocalPath() is not { } fileName || _recorder != null) return;
+        try { _recorder = new CsvRecorder(fileName); }
         catch (Exception x) when (x is IOException or UnauthorizedAccessException)
         {
             ShowError("Could not record: " + x.Message, retry: false);
@@ -492,9 +503,9 @@ public partial class MainWindow : Window
         RecordButton.Content = "Record to CSV…";
     }
 
-    private void OnResetPeaks(object sender, RoutedEventArgs e) => _session.Motion.ResetPeaks();
+    private void OnResetPeaks(object? sender, RoutedEventArgs e) => _session.Motion.ResetPeaks();
 
-    private void OnClear(object sender, RoutedEventArgs e)
+    private void OnClear(object? sender, RoutedEventArgs e)
     {
         Resume();
         _paused = null;
@@ -520,7 +531,7 @@ public partial class MainWindow : Window
     private void Report(string problem) => ShowError(problem, retry: false);
 
     /// <summary>Tries the programs ticked on the page, saved or not.</summary>
-    private async void OnTestOverlay(object sender, RoutedEventArgs e)
+    private async void OnTestOverlay(object? sender, RoutedEventArgs e)
     {
         var note = new OverlayNotification("VRC Debugger", "This is a test pop-up.");
         var results = new List<string>();
@@ -539,10 +550,10 @@ public partial class MainWindow : Window
             await Try("OVR Toolkit", Overlays.OvrToolkitAddress, n => Overlays.OvrToolkit(n, wrist));
         if (results.Count == 0) ShowError("Tick XSOverlay or OVR Toolkit first.", retry: false);
         else ShowInfo(string.Join("\n", results),
-            allSent ? "SystemFillColorSuccessBackgroundBrush" : "SystemFillColorCriticalBackgroundBrush", retry: false);
+            allSent ? "#3FA34D" : "#E5484D", retry: false);
     }
 
-    private void OnShowHud(object sender, RoutedEventArgs e)
+    private void OnShowHud(object? sender, RoutedEventArgs e)
     {
         if (_hud == null)
         {
@@ -571,16 +582,16 @@ public partial class MainWindow : Window
         SpeedEvery.Text = c.OverlaySpeedSeconds.ToString();
     }
 
-    private void OnSave(object sender, RoutedEventArgs e)
+    private void OnSave(object? sender, RoutedEventArgs e)
     {
         // Anything that is not a number becomes -1, which validation rejects with a readable message.
-        static int Whole(TextBox box) => int.TryParse(box.Text.Trim(), out var n) ? n : -1;
-        static double Number(TextBox box) => double.TryParse(box.Text.Trim(), out var n) ? n : -1;
+        static int Whole(TextBox box) => int.TryParse((box.Text ?? "").Trim(), out var n) ? n : -1;
+        static double Number(TextBox box) => double.TryParse((box.Text ?? "").Trim(), out var n) ? n : -1;
         var config = new DebuggerConfig
         {
-            ReceiveAddress = Address.Text.Trim(), ReceivePort = Whole(Port), HistorySeconds = Whole(Seconds),
+            ReceiveAddress = (Address.Text ?? "").Trim(), ReceivePort = Whole(Port), HistorySeconds = Whole(Seconds),
             DeltaWarnPercent = Number(Warn), DeltaErrorPercent = Number(Error), TeleportThreshold = Number(Teleport),
-            HiddenParameters = Hidden.Text,
+            HiddenParameters = Hidden.Text ?? "",
             XsOverlayEnabled = XsOn.IsChecked == true, OvrToolkitEnabled = OvrOn.IsChecked == true,
             OvrToolkitWrist = OvrWrist.IsChecked == true, OverlayPeaks = Peaks.IsChecked == true,
             OverlayAnomalies = Anomalies.IsChecked == true, OverlaySpeedSeconds = Whole(SpeedEvery),
@@ -594,36 +605,37 @@ public partial class MainWindow : Window
             return;
         }
         if (_session.Error != null) ShowError(_session.Error, retry: true);
-        else ShowInfo("Settings saved.", "SystemFillColorSuccessBackgroundBrush", retry: false);
+        else ShowInfo("Settings saved.", "#3FA34D", retry: false);
     }
 
-    private void OnNavigate(object sender, SelectionChangedEventArgs e)
+    private void OnNavigate(object? sender, SelectionChangedEventArgs e)
     {
-        UIElement[] pages = [AvatarPage, SpeedPage, DiagnosticsPage, SettingsPage, AboutPage];
+        if (AboutPage == null) return; // XAML still loading
+        Control[] pages = [AvatarPage, SpeedPage, DiagnosticsPage, SettingsPage, AboutPage];
         for (var i = 0; i < pages.Length; i++)
-            pages[i].Visibility = i == Nav.SelectedIndex ? Visibility.Visible : Visibility.Collapsed;
-        FreezeBar.Visibility = Nav.SelectedIndex is 1 or 2 ? Visibility.Visible : Visibility.Collapsed;
+            pages[i].IsVisible = i == Nav.SelectedIndex;
+        FreezeBar.IsVisible = Nav.SelectedIndex is 1 or 2;
         _drawnVersion = -1;
         // A frozen recording is not redrawn by the timer, so draw the page just opened.
         if (_frozen != null && Nav.SelectedIndex is 1 or 2) ShowMotion();
     }
 
-    private void ShowError(string text, bool retry) => ShowInfo(text, "SystemFillColorCriticalBackgroundBrush", retry);
+    public void ShowError(string text, bool retry) => ShowInfo(text, "#E5484D", retry);
 
     private void ShowInfo(string text, string brush, bool retry)
     {
         InfoText.Text = text;
-        InfoBar.SetResourceReference(Border.BackgroundProperty, brush);
-        RetryButton.Visibility = retry ? Visibility.Visible : Visibility.Collapsed;
-        InfoBar.Visibility = Visibility.Visible;
+        InfoBar.Background = new SolidColorBrush(Color.Parse(brush), 0.18);
+        RetryButton.IsVisible = retry;
+        InfoBar.IsVisible = true;
     }
 
-    private void OnDismiss(object sender, RoutedEventArgs e) => InfoBar.Visibility = Visibility.Collapsed;
+    private void OnDismiss(object? sender, RoutedEventArgs e) => InfoBar.IsVisible = false;
 
-    private void OnRetry(object sender, RoutedEventArgs e)
+    private void OnRetry(object? sender, RoutedEventArgs e)
     {
         _session.Start();
         if (_session.Error != null) ShowError(_session.Error, retry: true);
-        else InfoBar.Visibility = Visibility.Collapsed;
+        else InfoBar.IsVisible = false;
     }
 }

@@ -49,6 +49,7 @@ jobs:
         run: |
           Copy-Item LICENSE out/standalone
           Copy-Item LICENSE out/small
+          Remove-Item out/standalone/*.pdb, out/small/*.pdb -ErrorAction SilentlyContinue
 
       - uses: actions/upload-artifact@v7
         with:
