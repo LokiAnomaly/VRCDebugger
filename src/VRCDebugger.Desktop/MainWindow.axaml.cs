@@ -115,8 +115,13 @@ public partial class MainWindow : Window
         Nav.SelectedIndex = 1;
         OnFreeze(this, new RoutedEventArgs());
         UpdateLayout();
-        var lifetime = (IClassicDesktopStyleApplicationLifetime)Application.Current!.ApplicationLifetime!;
-        Dispatcher.UIThread.Post(() => lifetime.Shutdown(failed ? 1 : 0));
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
+                desktop.Shutdown(failed ? 1 : 0);
+            // Without a desktop lifetime there is nothing to shut down, so fail rather than hang.
+            else Environment.Exit(1);
+        });
     }
 
     private static IBrush Frozen(byte r, byte g, byte b, byte a = 255) =>
