@@ -402,6 +402,14 @@
             </Border>
             <Border Classes="card">
               <StackPanel>
+                <TextBlock Classes="heading" Text="Project"/>
+                <TextBlock Classes="note" Margin="0,0,0,8" Text="Source code, releases and issue tracker"/>
+                <HyperlinkButton NavigateUri="https://github.com/LokiAnomaly/VRCDebugger" Content="github.com/LokiAnomaly/VRCDebugger"
+                                 AutomationProperties.Name="Open the project on GitHub"/>
+              </StackPanel>
+            </Border>
+            <Border Classes="card">
+              <StackPanel>
                 <TextBlock Classes="heading" Text="About the numbers"/>
                 <TextBlock Classes="note" Text="Speeds assume one Unity unit is one metre. VRChat's velocity is relative to the way you face, so turning changes X and Z. G-force is estimated from how fast the speed changes, and the engine-limit score is a heuristic, not something VRChat reports."/>
               </StackPanel>
