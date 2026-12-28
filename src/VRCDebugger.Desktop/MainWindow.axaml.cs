@@ -406,6 +406,7 @@ public partial class MainWindow : Window
     private void ShowNow(MotionFrame? f)
     {
         Kmh.Text = f == null ? "–" : $"{f.Kmh:0.0}";
+        Mph.Text = f == null ? "–" : $"{f.Speed * SpeedUnits.UnityToMph:0.0}";
         Raw.Text = f == null ? "–" : $"{f.Speed:0.00}";
         GNow.Text = f == null ? "–" : $"{f.G:0.00}";
         Across.Text = f == null ? "–" : SpeedUnits.Text(_session.Config, f.Horizontal, separator: "\n");
@@ -589,6 +590,7 @@ public partial class MainWindow : Window
         SpeedEvery.Text = c.OverlaySpeedSeconds.ToString();
         KmhOn.IsChecked = c.ShowKmh;
         MsOn.IsChecked = c.ShowMetresPerSecond;
+        MphOn.IsChecked = c.ShowMph;
         ApplyUnits(c);
     }
 
@@ -597,6 +599,9 @@ public partial class MainWindow : Window
     {
         var unit = SpeedUnits.Graph(c).Name;
         KmhCard.IsVisible = c.ShowKmh;
+        MphCard.IsVisible = c.ShowMph;
+        // One column for each card shown: the second speed card and G are always there.
+        SpeedCards.Columns = 2 + (c.ShowKmh ? 1 : 0) + (c.ShowMph ? 1 : 0);
         RawTitle.Text = c.ShowMetresPerSecond ? "Speed (m/s)" : "Units per second";
         SpeedTitle.Text = $"Speed ({unit})";
         VerticalTitle.Text = $"Up and down ({unit})";
@@ -618,6 +623,7 @@ public partial class MainWindow : Window
             OvrToolkitWrist = OvrWrist.IsChecked == true, OverlayPeaks = Peaks.IsChecked == true,
             OverlayAnomalies = Anomalies.IsChecked == true, OverlaySpeedSeconds = Whole(SpeedEvery),
             ShowKmh = KmhOn.IsChecked == true, ShowMetresPerSecond = MsOn.IsChecked == true,
+            ShowMph = MphOn.IsChecked == true,
         };
         if (config.Validate() is { Count: > 0 } errors) { ShowError(string.Join("\n", errors), retry: false); return; }
         _session.Start(config);

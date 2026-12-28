@@ -41,7 +41,13 @@ public sealed class HudWindow : Window
         var (factor, unit) = SpeedUnits.Graph(config);
         var f = motion.Latest;
         _speed.Text = f == null ? "–" : $"{f.Speed * factor:0.0}";
-        _unit.Text = config.ShowKmh && config.ShowMetresPerSecond && f != null ? $"km/h    {f.Speed:0.0} m/s" : unit;
+        // The big number's unit, then the same speed in any other chosen units.
+        var others = config.Clone();
+        if (unit == "km/h") others.ShowKmh = false;
+        else if (unit == "m/s") others.ShowMetresPerSecond = false;
+        else others.ShowMph = false;
+        var rest = f == null ? "" : SpeedUnits.Text(others, f.Speed, "0.0", "    ");
+        _unit.Text = rest.Length == 0 ? unit : $"{unit}    {rest}";
         _now.Text = f == null ? "waiting for VRChat"
             : $"{f.G:0.0} G    ↕ {f.Vertical * factor:0} {unit}    air {motion.Airtime:0.0} s";
         _peak.Text = $"top {motion.PeakKmh / Analysis.UnityToKmh * factor:0.0} {unit}    {motion.PeakG:0.0} G";

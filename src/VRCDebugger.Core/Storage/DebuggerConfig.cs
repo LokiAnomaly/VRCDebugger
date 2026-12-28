@@ -12,9 +12,10 @@ public sealed class DebuggerConfig
     /// <summary>A jump in speed (units per second) between two frames that counts as a teleport.</summary>
     public double TeleportThreshold { get; set; } = 500;
     public int HistorySeconds { get; set; } = 20;
-    /// <summary>Units speeds are shown in; one or both.</summary>
+    /// <summary>Units speeds are shown in; at least one.</summary>
     public bool ShowKmh { get; set; } = true;
     public bool ShowMetresPerSecond { get; set; }
+    public bool ShowMph { get; set; }
     /// <summary>Parameters left out of the list, see <see cref="Logic.NamePatterns"/>.</summary>
     public string HiddenParameters { get; set; } = "";
 
@@ -38,7 +39,7 @@ public sealed class DebuggerConfig
         if (HistorySeconds is < 5 or > 300) errors.Add("History must be 5 to 300 seconds.");
         if (OverlaySpeedSeconds != 0 && OverlaySpeedSeconds is < 2 or > 600)
             errors.Add("Speed pop-ups must be 0 (off) or every 2 to 600 seconds.");
-        if (!ShowKmh && !ShowMetresPerSecond) errors.Add("Turn on km/h, m/s or both.");
+        if (!ShowKmh && !ShowMetresPerSecond && !ShowMph) errors.Add("Turn on at least one of km/h, m/s and mph.");
         return errors;
     }
 

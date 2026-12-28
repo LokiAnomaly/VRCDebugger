@@ -206,7 +206,7 @@
         <ScrollViewer x:Name="SpeedPage" VerticalScrollBarVisibility="Auto" Focusable="False">
           <StackPanel Margin="0,0,12,0">
             <TextBlock Classes="title" Text="Speed"/>
-            <UniformGrid Columns="3" Margin="0,0,-8,0">
+            <UniformGrid x:Name="SpeedCards" Columns="3" Margin="0,0,-8,0">
               <Border x:Name="KmhCard" Classes="card" Margin="0,0,8,8"><StackPanel>
                 <TextBlock Classes="note" Text="Speed (km/h)"/>
                 <TextBlock x:Name="Kmh" Classes="count" Text="–" TextWrapping="Wrap"/>
@@ -214,6 +214,10 @@
               <Border Classes="card" Margin="0,0,8,8"><StackPanel>
                 <TextBlock x:Name="RawTitle" Classes="note" Text="Units per second"/>
                 <TextBlock x:Name="Raw" Classes="count" Text="–" TextWrapping="Wrap"/>
+              </StackPanel></Border>
+              <Border x:Name="MphCard" Classes="card" Margin="0,0,8,8" IsVisible="False"><StackPanel>
+                <TextBlock Classes="note" Text="Speed (mph)"/>
+                <TextBlock x:Name="Mph" Classes="count" Text="–" TextWrapping="Wrap"/>
               </StackPanel></Border>
               <Border Classes="card" Margin="0,0,8,8"><StackPanel>
                 <TextBlock Classes="note" Text="G-force (estimated)"/>
@@ -366,9 +370,10 @@
             <Border Classes="card">
               <StackPanel>
                 <TextBlock Classes="heading" Text="Speed units"/>
-                <TextBlock Classes="note" Margin="0,0,0,8" Text="Turn on one or both, then Save. Graphs use km/h when both are on."/>
+                <TextBlock Classes="note" Margin="0,0,0,8" Text="Turn on any of these, then Save. Graphs use the first one that is on."/>
                 <ToggleSwitch x:Name="KmhOn" OnContent="km/h" OffContent="km/h"/>
                 <ToggleSwitch x:Name="MsOn" OnContent="m/s" OffContent="m/s"/>
+                <ToggleSwitch x:Name="MphOn" OnContent="mph" OffContent="mph"/>
               </StackPanel>
             </Border>
             <Border Classes="card">
