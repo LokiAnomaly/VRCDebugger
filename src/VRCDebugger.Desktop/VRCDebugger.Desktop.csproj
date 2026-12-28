@@ -16,8 +16,8 @@
   <ItemGroup>
     <ProjectReference Include="..\VRCDebugger.Core\VRCDebugger.Core.csproj" />
     <AvaloniaResource Include="app.ico" />
-    <PackageReference Include="Avalonia" Version="12.2.1" />
-    <PackageReference Include="Avalonia.Desktop" Version="12.2.1" />
-    <PackageReference Include="Avalonia.Themes.Fluent2" Version="12.2.1" />
+    <PackageReference Include="Avalonia" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Themes.Fluent2" Version="12.2.2" />
   </ItemGroup>
 </Project>
