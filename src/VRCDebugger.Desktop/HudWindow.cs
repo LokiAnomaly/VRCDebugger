@@ -12,7 +12,7 @@ namespace VRCDebugger.Desktop;
 public sealed class HudWindow : Window
 {
     private readonly TextBlock _speed = Line(64, Brushes.White), _unit = Line(16, Brushes.Silver),
-        _now = Line(22, Brushes.White), _peak = Line(18, Brushes.Silver);
+        _others = Line(22, Brushes.White), _now = Line(22, Brushes.White), _peak = Line(18, Brushes.Silver);
 
     public HudWindow()
     {
@@ -24,7 +24,7 @@ public sealed class HudWindow : Window
         Topmost = true;
         Background = new SolidColorBrush(Color.FromRgb(20, 20, 24));
         var panel = new StackPanel { Width = 320, Margin = new Thickness(10) };
-        foreach (var line in new[] { _speed, _unit, _now, _peak }) panel.Children.Add(line);
+        foreach (var line in new[] { _speed, _unit, _others, _now, _peak }) panel.Children.Add(line);
         // Scales with the window, so it can be made as large as is comfortable to read.
         Content = new Viewbox { Child = panel };
     }
@@ -47,7 +47,9 @@ public sealed class HudWindow : Window
         else if (unit == "m/s") others.ShowMetresPerSecond = false;
         else others.ShowMph = false;
         var rest = f == null ? "" : SpeedUnits.Text(others, f.Speed, "0.0", "    ");
-        _unit.Text = rest.Length == 0 ? unit : $"{unit}    {rest}";
+        _unit.Text = unit;
+        _others.Text = rest;
+        _others.IsVisible = rest.Length > 0;
         _now.Text = f == null ? "waiting for VRChat"
             : $"{f.G:0.0} G    ↕ {f.Vertical * factor:0} {unit}    air {motion.Airtime:0.0} s";
         _peak.Text = $"top {motion.PeakKmh / Analysis.UnityToKmh * factor:0.0} {unit}    {motion.PeakG:0.0} G";
