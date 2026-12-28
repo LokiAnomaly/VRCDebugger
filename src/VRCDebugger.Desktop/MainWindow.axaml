@@ -11,6 +11,12 @@
     <Style Selector="Window.inactive">
       <Setter Property="Background" Value="{DynamicResource WindowFallback}"/>
     </Style>
+    <!-- Rows fill the list, so the columns line up with the header. -->
+    <Style Selector="ListBox#Parameters ListBoxItem">
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="Padding" Value="12,6"/>
+      <Setter Property="MinHeight" Value="0"/>
+    </Style>
   </Window.Styles>
   <Grid>
     <Grid.ColumnDefinitions>
@@ -175,7 +181,7 @@
               <TextBlock Grid.Column="4" Classes="note" Text="Changes"/>
               <TextBlock Grid.Column="5" Classes="note" Text="Writable"/>
             </Grid>
-            <ListBox x:Name="Parameters" SelectionChanged="OnSelectParameter" AutomationProperties.Name="Parameters">
+            <ListBox x:Name="Parameters" ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectionChanged="OnSelectParameter" AutomationProperties.Name="Parameters">
               <ListBox.ContextMenu>
                 <ContextMenu>
                   <MenuItem Header="Hide this parameter" Click="OnHideSelected"/>
