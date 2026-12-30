@@ -22,7 +22,8 @@ reset the peaks or clear everything.
 ## In VR
 
 - **HUD window** (Settings → Open the HUD window): live speed, G, climb rate, airtime and peaks. Pin it in XSOverlay or
-  OVR Toolkit as a window overlay.
+  OVR Toolkit as a window overlay. It runs as its own
+  process, so that it is listed separately from the main window.
 - **Pop-ups** through XSOverlay or OVR Toolkit: new top speed, strange readings, and optionally your speed every few
   seconds.
 

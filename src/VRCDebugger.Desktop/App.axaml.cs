@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Avalonia.Threading;
+using VRCDebugger.Logic;
 
 namespace VRCDebugger.Desktop;
 
@@ -17,6 +18,12 @@ public partial class App : Application
         {
             // --smoke-test: used by the build to check that the window really opens.
             var args = desktop.Args ?? [];
+            if (args.Contains(HudProcess.Argument))
+            {
+                StartHud(desktop);
+                base.OnFrameworkInitializationCompleted();
+                return;
+            }
             SmokeTest = args.Contains("--smoke-test");
 
             // Usage: VRCDebugger [--config debugger_config.json]
@@ -39,5 +46,23 @@ public partial class App : Application
             };
         }
         base.OnFrameworkInitializationCompleted();
+    }
+
+    /// <summary>The HUD process: shows what arrives on standard input and ends when that closes.</summary>
+    private static void StartHud(IClassicDesktopStyleApplicationLifetime desktop)
+    {
+        var hud = new HudWindow();
+        desktop.MainWindow = hud;
+        var input = new StreamReader(Console.OpenStandardInput());
+        new Thread(() =>
+        {
+            try
+            {
+                while (input.ReadLine() is { } line)
+                    if (HudData.Parse(line) is { } data) Dispatcher.UIThread.Post(() => hud.Show(data));
+            }
+            catch (IOException) { }
+            Dispatcher.UIThread.Post(() => desktop.Shutdown());
+        }) { IsBackground = true }.Start();
     }
 }

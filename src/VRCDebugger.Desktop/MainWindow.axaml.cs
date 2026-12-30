@@ -37,7 +37,7 @@ public partial class MainWindow : Window
     private string _savedHidden = "";
     private readonly OverlayAlerts _alerts = new();
     private OverlayClient? _xsOverlay, _ovrToolkit;
-    private HudWindow? _hud;
+    private HudProcess? _hud;
     private (ParameterSample[] Samples, double Now)? _paused;
 
     public MainWindow(string configPath)
@@ -82,7 +82,7 @@ public partial class MainWindow : Window
             _timer.Stop();
             SaveHidden();
             StopRecording();
-            _hud?.Close();
+            _hud?.Dispose();
             _session.Dispose();
             if (_xsOverlay != null) await _xsOverlay.DisposeAsync();
             if (_ovrToolkit != null) await _ovrToolkit.DisposeAsync();
@@ -105,8 +105,13 @@ public partial class MainWindow : Window
             UpdateLayout();
         }
         OnShowHud(this, new RoutedEventArgs());
-        _hud!.Show(_session.Motion);
-        _hud.UpdateLayout();
+        // The HUD is a second process: wait for its window, feed it, and check that it survives that.
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+        while (_hud is { IsRunning: true, HasWindow: false } && waited.Elapsed < TimeSpan.FromSeconds(30))
+            Thread.Sleep(100);
+        _hud?.Send(HudData.From(_session.Motion));
+        Thread.Sleep(1000);
+        if (_hud is not { HasWindow: true }) failed = true;
         Nav.SelectedIndex = 0;
         Tick();
         Parameters.SelectedItem = _shown.FirstOrDefault();
@@ -146,7 +151,7 @@ public partial class MainWindow : Window
         _ticks++;
         if (_ticks % 3 == 0)
         {
-            _hud?.Show(_session.Motion);
+            if (_hud is { IsRunning: true }) _hud.Send(HudData.From(_session.Motion));
             Notify(_alerts.Readout(_session.Config, _session.Motion.Latest, _session.Now));
         }
         if (_ticks % 8 == 0 || _drawnVersion < 0) ShowStatus();
@@ -563,13 +568,19 @@ public partial class MainWindow : Window
 
     private void OnShowHud(object? sender, RoutedEventArgs e)
     {
-        if (_hud == null)
+        if (_hud is { IsRunning: true })
         {
-            _hud = new HudWindow();
-            _hud.Closed += (_, _) => _hud = null;
-            _hud.Show();
+            _hud.BringToFront();
+            return;
         }
-        _hud.Activate();
+        _hud?.Dispose();
+        _hud = null;
+        try
+        {
+            _hud = new HudProcess();
+            _hud.Send(HudData.From(_session.Motion));
+        }
+        catch (System.ComponentModel.Win32Exception x) { ShowError("Could not open the HUD: " + x.Message, retry: false); }
     }
 
     // ---- settings, pages, messages ----

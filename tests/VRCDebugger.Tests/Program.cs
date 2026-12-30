@@ -219,6 +219,16 @@ await Run("Settings are checked", () =>
     Eq(4, new DebuggerConfig { ReceivePort = 0, ReceiveAddress = "x", HistorySeconds = 1, DeltaWarnPercent = 20 }.Validate().Count);
 });
 
+await Run("HUD data survives the trip to the HUD process", () =>
+{
+    var sent = new HudData { Speed = double.NaN, G = 1.5, PeakKmh = double.PositiveInfinity, ShowMph = true };
+    var line = sent.ToLine();
+    True(!line.Contains('\n'), "one line");
+    Eq(sent, HudData.Parse(line)!);
+    True(HudData.Parse(new HudData().ToLine())!.Speed == null, "nothing received yet");
+    True(HudData.Parse("not json") == null, "bad line");
+});
+
 Console.WriteLine($"\n{passed} passed, {failed} failed");
 return failed == 0 ? 0 : 1;
 
